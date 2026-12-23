@@ -62,10 +62,10 @@ dependencies = []
 smt = [
     "numpy>=1.19",
 ]
-# pycedar backs the Double-Array Trie (lpu.data_structs.trie). It publishes
-# no Windows wheel, so the trie features are unavailable there.
-# (Double-Array Trie は pycedar による。Windows 向けの wheel が無いため
-#  同プラットフォームでは trie 系機能は利用できない)
+# pycedar backs the Double-Array Trie (lpu.data_structs.trie). Its recent
+# releases publish Windows wheels too (checked with 0.6.3).
+# (Double-Array Trie は pycedar による。最近の版は Windows 向けの wheel も
+#  提供している。0.6.3 で確認)
 trie = [
     "pycedar>=0.2.0",
 ]
@@ -264,11 +264,3 @@ test-command = "pytest {project}/tests"
 # cibuildwheel skips the test step for wheels it cannot run natively.
 # (arm64ランナーからx86_64をクロスビルドする。実行できないwheelのテストは自動でスキップされる)
 archs = ["x86_64", "arm64"]
-
-[tool.cibuildwheel.windows]
-# pycedar has no Windows wheel, so the trie extra (and with it the
-# trie-dependent tests) is left out there; the rest of the suite still
-# runs against the wheel.
-# (Windows には pycedar の wheel が無いため trie エクストラは省略する。
-#  残りのテストは wheel に対して実行される)
-test-extras = ["smt"]
