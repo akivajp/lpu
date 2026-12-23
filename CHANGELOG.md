@@ -2,6 +2,27 @@
 
 日本語版は [CHANGELOG.ja.md](CHANGELOG.ja.md) にあります。
 
+## Unreleased
+
+### Fixed
+
+- `lpu-exec-parallel` no longer needs `cat`. Where it is missing, as on a
+  plain Windows, the output files were never created and the command waited
+  for them forever.
+- `lpu-exec-parallel` logs a warning when the command exits with a non-zero
+  status. A failure used to go unreported. The exit status of
+  `lpu-exec-parallel` itself is unchanged.
+- The `--help` of `lpu-smt-normalize` showed the description of
+  `lpu-smt-triangulate`, and that of `lpu-exec-parallel` described `%1` and
+  `%2` placeholders that do not exist. Several typos are fixed as well.
+- The annotation of `makeRecord` in `lpu.common.logging` follows the current
+  typeshed, which mypy 2.5 reports otherwise.
+
+### Changed
+
+- The `trie` extra is now tested on Windows, since `pycedar` publishes
+  Windows wheels. The README no longer lists it as unavailable there.
+
 ## 0.6.2 (2026-10-16)
 
 ### Added

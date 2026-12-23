@@ -2,6 +2,28 @@
 
 English version is available in [CHANGELOG.md](CHANGELOG.md).
 
+## 未リリース
+
+### 修正
+
+- `lpu-exec-parallel` が `cat` を必要としなくなりました。`cat` の無い環境
+  (素の Windows など) では出力ファイルが作られず、それを永久に待ち続けて
+  いました。
+- `lpu-exec-parallel` で、実行したコマンドが 0 以外の終了コードで終わった
+  場合に警告を出すようにしました。これまでは失敗しても何も表示されません
+  でした。`lpu-exec-parallel` 自身の終了コードは変えていません。
+- `lpu-smt-normalize` の `--help` に `lpu-smt-triangulate` の説明が、
+  `lpu-exec-parallel` の `--help` に実在しない `%1` と `%2` の説明が表示
+  されていました。ほかの誤記もあわせて直しました。
+- `lpu.common.logging` の `makeRecord` の型注釈を、現在の typeshed に
+  合わせました。mypy 2.5 でエラーになっていたものです。
+
+### 変更
+
+- `pycedar` が Windows 向けの wheel を提供するようになったため、Windows でも
+  `trie` エクストラをテストするようにしました。README の「Windows では利用
+  できない」という記述も改めました。
+
 ## 0.6.2 (2026-10-16)
 
 ### 追加
@@ -43,7 +65,7 @@ English version is available in [CHANGELOG.md](CHANGELOG.md).
 - `lpu.common.files` に、同じコードから `safe_remove` / `safe_copy` /
   `safe_link` / `safe_rename` を追加しました。共通の規約として、対象が
   存在しないことは例外ではなく戻り値で伝え、それ以外の `OSError` は
-  送出します (権限エラーが静かなデータ欠損に化けないようにするため)。
+  送出します (権限エラーに気付かないままデータが欠けるのを防ぐため)。
   `safe_rename` は `os.replace` を用いるため Windows でも改名先を置き換え
   られます。`safe_link` はハードリンクを作れない場合にシンボリックリンクへ
   フォールバックします。
@@ -83,7 +105,7 @@ English version is available in [CHANGELOG.md](CHANGELOG.md).
 ### 修正
 
 - `lpu-random-split` で、分割サイズが数値でない場合に
-  `UnboundLocalError` (それを潜り抜けた場合は後段の `float()`) で
+  `UnboundLocalError` で、それを通過した場合も後段の `float()` で
   クラッシュしていました。他の設定検証失敗と同様に設定を中断する
   ようになりました。
 - `lpu-exec-parallel` で、空の入力に対して `numChunks` が未設定のまま
@@ -101,7 +123,7 @@ English version is available in [CHANGELOG.md](CHANGELOG.md).
   `mypy` の検査対象が 27 モジュールになりました。
 - パッケージの quiet / debug 初期化 (利用できない C 拡張の報告を含む)、
   `lpu.common.environ` と `colors` の失敗分岐、`lpu-exec-parallel` の
-  協調動作の経路 (モジュールカバレッジ 84% → 99%)、トライアンギュレーションの
+  協調動作の経路 (モジュールカバレッジ 84% → 99%)、三角測量 (triangulation) の
   multi-target とツリー照合の経路、`lpu-smt-normalize` の multi-target
   経路、および `lpu-random-split` / `lpu-clean-parallel` の追加分岐に
   テストを追加しました。テスト数は 476 から 497 に、スイートの
@@ -110,7 +132,7 @@ English version is available in [CHANGELOG.md](CHANGELOG.md).
 ### 変更
 
 - ruff の pyupgrade ルール (`UP`) でコードベースを現代化しました。
-  printf 形式と `.format()` の文字列フォーマットを f-string へ、
+  printf 形式と `.format()` の文字列フォーマットを f-string に置き換え、
   `super()` 呼び出しから冗長な引数を除去し、`# -*- coding: utf-8 -*-`
   宣言や自明な `object` 継承を削除しました。抽象型は
   `collections.abc` からインポートします。これに伴い、
@@ -129,7 +151,7 @@ English version is available in [CHANGELOG.md](CHANGELOG.md).
   リネーム前の `co` 属性と `co=` キーワード引数、Python から見えない
   `cdef` の `round()` メソッド、`Table.find_src()` が常に渡す `hiero`
   キーワードに応答しない `Record.getSymbols()` を修正しました。
-  レコードの読み込みとルールのトライアンギュレーションが再び動作します。
+  レコードの読み込みとルールの三角測量 (triangulation) が再び動作します。
 - ロガーを指定せずに生成した `LoggingConfig` が `_reconfigureLogger()`
   内で `AttributeError` で落ちていました。空のロガーセットを既定値に
   するようになりました。
@@ -141,14 +163,14 @@ English version is available in [CHANGELOG.md](CHANGELOG.md).
   `gzip.GzipFile` など) に対して `files.is_mode()` が `AttributeError`
   で落ちていました。これにより CI の wheel テスト実行が失敗していました。
 - 更新間隔の経過時間が 0.0 になった場合に `progress.SpeedCounter.view()`
-  が `ZeroDivisionError` を送出したり、`reset()` が活動後の改行を
+  が `ZeroDivisionError` を送出したり、進捗を表示した後の `reset()` が改行を
   出力しなかったりすることがありました (いずれも Windows の粗い
-  `time.time()` 分解能が原因です)。活動の判定を時計ではなく出力フラグに
-  よるものに変更しました。
+  `time.time()` 分解能が原因です)。表示したかどうかを、時刻ではなく出力時の
+  フラグで判定するようにしました。
 
 ### 追加
 
-- レコード読み込みとトライアンギュレーションのテスト (34件)、
+- レコード読み込みと三角測量のテスト (34件)、
   `lpu.common.logging` の内部処理のテスト、`lpu-random-split` の
   `--ids` / `--ignore-empty` オプション、`lpu-clean-parallel` の
   長さ制限 / 正規化 / `--target-directory` の各経路、dialog ヘルパー、
@@ -204,7 +226,7 @@ English version is available in [CHANGELOG.md](CHANGELOG.md).
   型注釈済みモジュールは型検査されます (`pyproject.toml` の
   `[tool.mypy]` 参照、段階的に拡大予定)。
 - `lpu-smt-triangulate` の end-to-end テストを追加しました。従来は
-  `--help` の疎通のみでした。ルールの三角化、`prodprob` による確率の
+  `--help` の疎通のみでした。ルールの三角測量、`prodprob` による確率の
   乗算、pivot を経由するアライメントの連結、gzip 出力を検証します。
 
 ### 修正
@@ -312,7 +334,7 @@ Python バージョンとは無関係に 0.2.x で壊れていたバグ:
   参照していたため失敗していました。
 - `common.files`: `getContentSize()` が既に存在しない
   `gzip.read32()` を呼んでいたため常に `-1` を返し、gzip に対する
-  進捗表示が無言で無効化されていました。`rawsize()` は 1 バイト
+  進捗表示が何の通知もなく無効になっていました。`rawsize()` は 1 バイト
   少ない値を返していました。`is_gzipped()` はマジックナンバーを
   見る代わりに 1 行を解凍していました。
 - `common.environ`: `get_env()` は `system=False` のときだけ

@@ -245,8 +245,8 @@ ranking.calc_mean_reciprocal_rank(ranks)   # 0.4375
 These require the `smt` extra (`pip install 'lpu[smt]'`), which pulls in
 `numpy`, and a compiled build of the package. The Double-Array Trie
 additionally needs `pycedar`, installed with the `trie` extra
-(`pip install 'lpu[smt,trie]'`; `pycedar` publishes no Windows wheel,
-so the trie features are unavailable on Windows).
+(`pip install 'lpu[smt,trie]'`). On Windows this requires a `pycedar`
+release that ships Windows wheels, such as 0.6.3.
 
 ### lpu.data_structs.trie
 
@@ -306,7 +306,13 @@ $ lpu-exec-parallel [-h] [--input filepath] [--output filepath] \
     [--tmpdir directory_path] [--verbose] [--interval seconds] command
 ```
 
-Execute a command in multiple processes by splitting the target file.
+Execute a command in multiple processes by splitting the target file. The
+command reads its share of the input from stdin and writes its result to
+stdout. A warning is logged when it exits with a non-zero status.
+
+The working directory (`./tmp-<output file name>` by default) is kept, and
+running again with the same one skips the parts already processed. Remove it
+to start over.
 
 ### lpu-guess-langcode
 

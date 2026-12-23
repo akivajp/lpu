@@ -48,8 +48,8 @@ $ pip install 'lpu[smt,trie] @ git+https://github.com/akivajp/lpu.git'
 
 ### lpu.common.config
 
-継承可能・シリアライズ可能な設定クラス。引数の多い関数を呼び出す際に
-便利です。
+値を継承でき、JSON に書き出せる設定クラス。引数の多い関数を
+呼び出すときに便利です。
 
 ```python
 from lpu.common.config import Config
@@ -100,7 +100,7 @@ files.getContentSize('corpus.txt.gz')  # 展開後のサイズ
 files.wait_file('lockfile', timeout=60)
 
 # safe_* 系は、対象が存在しないことをエラーとせず戻り値で伝え、
-# それ以外の OSError は握り潰さずに送出します
+# それ以外の OSError はそのまま送出します
 files.safe_remove('workdir/*.tmp')        # 削除した件数を返す
 files.safe_copy('model.bin', 'model.bak')
 files.safe_link('model.bin', 'latest')    # ハードリンク、不可ならシンボリックリンク
@@ -121,8 +121,8 @@ with logging.using_config(__name__, debug=True):
     logger.debug_print(some_variable)   # some_variable => int(42)
 ```
 
-`debug_print` は呼び出し元のソース行を解析するため、出力された値が
-どの式から来たものかがラベル付けされます。ログレベルは環境変数
+`debug_print` は呼び出し元のソース行を解析し、値の前に元の式を付けて
+出力します。ログレベルは環境変数
 `LPU_DEBUG` / `DEBUG` および `LPU_QUIET` / `QUIET` に従います。
 
 ### lpu.common.progress
@@ -157,8 +157,8 @@ for item in progress.view(iter(range(1000)), 'processing'):
 
 ### lpu.common.validation
 
-`check_argument_type` は、期待される型を列挙した読みやすいメッセージ
-付きで `TypeError` を送出します。
+`check_argument_type` は引数の型を調べ、合わなければ、期待する型を並べた
+読みやすいメッセージを付けて `TypeError` を送出します。
 
 ### lpu.common.vocab
 
@@ -169,7 +169,7 @@ Double-Array Trie を用いるため `trie` エクストラが必要ですが、
 
 `IDMap` は同じ考え方をより高機能にした語彙クラスです。特殊記号
 `<pad>` / `<s>` / `</s>` / `<unk>` を予約し、各トークンの出現頻度を数え、
-高頻度語のみへの切り詰めや、テキストファイルへの保存・読み込みが行えます。
+高頻度語だけを残したり、テキストファイルに保存・読み込みしたりできます。
 
 ```python
 from lpu.common.vocab import IDMap, LabelMap
@@ -241,8 +241,8 @@ ranking.calc_mean_reciprocal_rank(ranks)   # 0.4375
 以下は `smt` エクストラ (`pip install 'lpu[smt]'`) と、コンパイル済み
 ビルドを必要とします。エクストラにより `numpy` が入ります。
 Double-Array Trie はさらに `pycedar` を必要とし、`trie` エクストラ
-(`pip install 'lpu[smt,trie]'`) で導入されます (Windows 向けの
-`pycedar` wheel は提供されていないため、Windows では利用できません)。
+(`pip install 'lpu[smt,trie]'`) で導入されます。Windows では、Windows 向けの
+wheel を提供している版の `pycedar` (0.6.3 など) が必要です。
 
 ### lpu.data_structs.trie
 
@@ -265,7 +265,7 @@ Moses / Travatar 形式のフレーズテーブル・ルールテーブルに対
 
 ## コマンド
 
-LPU は直接実行可能なコマンドも一緒にインストールします。
+LPU をインストールすると、次のコマンドも使えるようになります。
 
 ### lpu-abspath
 
@@ -283,7 +283,7 @@ $ lpu-clean-parallel [-h] [--min min_length] [--max max_length] \
     [--normalize] filepath [filepath ...] output_tag
 ```
 
-対訳コーパスを長さと長さ比でフィルタします。各言語側の行の対応は
+対訳コーパスを、文の長さと長さの比でフィルタします。言語間の行の対応は
 保たれます。
 
 ### lpu-dialog
@@ -292,7 +292,7 @@ $ lpu-clean-parallel [-h] [--min min_length] [--max max_length] \
 $ lpu-dialog [-h] [--exist filepath] [--continue] [--yes] [--no]
 ```
 
-条件に応じてメッセージを表示し、ユーザーの応答を待って受け取ります。
+条件に応じてメッセージを表示し、ユーザーの応答を待ちます。
 
 ### lpu-exec-parallel
 
@@ -302,7 +302,13 @@ $ lpu-exec-parallel [-h] [--input filepath] [--output filepath] \
     [--tmpdir directory_path] [--verbose] [--interval seconds] command
 ```
 
-対象ファイルを分割して、コマンドを複数プロセスで実行します。
+対象ファイルを分割して、コマンドを複数プロセスで実行します。コマンドは
+担当分を標準入力から読み、結果を標準出力に書きます。0 以外の終了コードで
+終わった場合は警告を出します。
+
+作業ディレクトリ (既定は `./tmp-出力ファイル名`) は実行後も残り、同じ場所で
+もう一度実行すると、処理済みの部分は飛ばされます。最初からやり直すときは
+削除してください。
 
 ### lpu-guess-langcode
 
@@ -330,7 +336,7 @@ $ lpu-random-split [-h] --input filepath [filepath ...] \
     [--quiet] [--debug] [--random-seed seed] [--ids [suffix]]
 ```
 
-対訳コーパスをランダムに複数へ分割します。言語側の間の行対応は
+対訳コーパスをランダムに複数へ分割します。言語間の行の対応は
 保たれます。`--prefixes` か `--suffixes` のいずれかが必要です。
 
 ### lpu-wait-files
