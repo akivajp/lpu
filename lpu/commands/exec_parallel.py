@@ -224,6 +224,8 @@ def waitAvailableWorker(
         for i, (proc,phase) in enumerate(workers):
             if proc.poll() != None:
                 conf.data.processed += 1
+                if proc.returncode != 0:
+                    logger.warning(f'Command exited with status {proc.returncode}: {phase}')
                 reportDone(conf,phase)
                 workers.pop(i)
                 break
@@ -253,8 +255,6 @@ def runWorkers(conf: Config) -> None:
         strPhase = f'cmd.{strFileNumber}'
         inPath = f"{prefix}.{strFileNumber}.in"
         outPath = f"{prefix}.{strFileNumber}.out"
-        #cmdline = "%s < %s > %s" % (conf.data.command, inPath, outPath)
-        cmdline = f'cat "{inPath}" | {conf.data.command} > "{outPath}"'
         waitAvailableWorker(conf, workers)
         if not reportInit(conf, strPhase):
             logger.info(f"Skipping processing: {inPath}")
@@ -262,9 +262,16 @@ def runWorkers(conf: Config) -> None:
             if checkPhase(conf, strPhase) == 'finished':
                 conf.data.processed += 1
             continue
-        proc = subprocess.Popen(cmdline, shell=True)
+        # The files are connected here rather than by "cat in | command > out"
+        # in the shell. Without cat (as on Windows) the output file was never
+        # created, and concatFiles() waited for it forever.
+        # (シェルの "cat 入力 | コマンド > 出力" ではなく、ここで入出力を
+        #  つなぐ。cat の無い環境 (Windows など) では出力ファイルが作られず、
+        #  concatFiles() が永久に待ち続けていた)
+        with open(inPath, 'rb') as chunkIn, open(outPath, 'wb') as chunkOut:
+            proc = subprocess.Popen(conf.data.command, shell=True, stdin=chunkIn, stdout=chunkOut)
         workers.append([proc,strPhase])
-        logger.info(f"Executing: {cmdline}")
+        logger.info(f'Executing: {conf.data.command} < "{inPath}" > "{outPath}"')
         #logging.debug(p)
         #reportInit(conf, 'cmd.%s' % strFileNumber)
         fileNumber += 1
@@ -351,15 +358,15 @@ def cmdExecParallel(args: list[str]) -> None:
     parser = argparse.ArgumentParser(description='Execute command in multiple processes by splitting the target file')
     #parser.add_argument('inFile', type=str, help='input file name for execution')
     #parser.add_argument('outFile', type=str, help='output file name for execution')
-    parser.add_argument('command', type=str, help='command line string for execution, replacing %%1 and %%2 with input and output files respectively')
+    parser.add_argument('command', type=str, help='command line string for execution, reading a part of the input from stdin and writing its result to stdout')
     parser.add_argument('--input',  '-I', dest='inPath', type=str, default='/dev/stdin',  help='path to input file for execution (default: /dev/stdin)')
     parser.add_argument('--output', '-O', dest='outPath', type=str, default='/dev/stdout', help='path to output file for execution (default: /dev/stdout)')
     #parser.add_argument('--digitsize', '-d', type=int, default=6, help='assign the number of digits in suffix of splitted files')
     parser.add_argument('--splitsize', '-s', dest='splitSize', type=int, default=None, help='assign the size (number of lines) of each splitted file')
     parser.add_argument('--chunks', '-c', dest='numChunks', type=int, default=None, help='assign the number of splitted files (default: same as --threads parameter)')
-    parser.add_argument('--threads', '-n', type=int, default=None, help=f'assign the maximum number of worker processes (default: {numCPUs} in your computer')
+    parser.add_argument('--threads', '-n', type=int, default=None, help=f'assign the maximum number of worker processes (default: {numCPUs} in your computer)')
     #parser.add_argument('--tmpdir', '-t', type=str, default='./tmp', help='assign the path of working directory')
-    parser.add_argument('--tmpdir', '-t', type=str, default=None, help='assign the path of working directory (default: "./tmp-[basename]"')
+    parser.add_argument('--tmpdir', '-t', type=str, default=None, help='assign the path of working directory (default: "./tmp-[basename]")')
     parser.add_argument('--verbose', '-v', action='store_true', help='verbosely print progressive messages')
     parser.add_argument('--interval', '-i', type=float, default=SLEEP_DURATION, help='sleep time duration for each confirmation (default: %(default)s)')
     parsed = parser.parse_args(args)

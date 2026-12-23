@@ -207,6 +207,29 @@ class TestExecParallel:
         assert result.returncode == 0, result.stderr.decode('utf-8', 'replace')
         assert output.read_text(encoding='utf-8') == 'L1\nL2\nL3\nL4\nL5\n'
 
+    def test_a_failing_command_is_reported_and_does_not_hang(self, tmp_path):
+        '''A command that fails must leave a warning and still terminate
+
+        Up to 0.6.2 the failure was not reported at all, and where the shell
+        created no output file (a missing cat on Windows) the concatenation
+        waited for it forever.
+
+        コマンドが失敗したら警告を出し、止まらずに終了すること。
+        0.6.2 までは失敗がどこにも報告されず、シェルが出力ファイルを
+        作らない環境 (cat の無い Windows) では結合処理が永久に待っていた。
+        '''
+        source = tmp_path / 'input.txt'
+        source.write_text('a\nb\n', encoding='utf-8')
+        output = tmp_path / 'output.txt'
+        result = run_command('lpu.commands.exec_parallel', [
+            '--input', str(source), '--output', str(output),
+            '--threads', '1', '--chunks', '2', '--interval', '0.01',
+            'no-such-command-for-lpu',
+        ], cwd=str(tmp_path))
+        assert result.returncode == 0
+        assert result.stderr.count(b'Command exited with status') == 2
+        assert output.read_text(encoding='utf-8') == ''
+
     def test_handles_an_empty_input(self, tmp_path):
         '''An empty input must finish cleanly with an empty output
 
