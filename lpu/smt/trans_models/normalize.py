@@ -114,7 +114,7 @@ def normalize_table(table_path: str, save_path: str) -> None:
                 raise Exception("failed to normalize a record") from e
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description = 'load 2 rule tables and pivot into one travatar rule table')
+    parser = argparse.ArgumentParser(description = 'normalize the phrase translation probabilities of a phrase/rule table')
     parser.add_argument('table_path', type=str, help = 'path to phrase/rule table')
     parser.add_argument('save_path', help = 'path to save phrase/rule table')
     args = parser.parse_args()

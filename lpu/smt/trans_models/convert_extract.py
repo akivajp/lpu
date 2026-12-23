@@ -67,12 +67,12 @@ def convertTravatarExtract(
     saveFile.close()
 
 def main() -> None:
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(description='convert the format of a travatar rule table')
     parser.add_argument('src_table', help = 'source rule table')
     parser.add_argument('save_table', help = 'save path')
     parser.add_argument('--sync', choices=CONVERT_OPTIONS, help='transfer the phrase tags from subtrees')
     parser.add_argument('--flatten', choices=CONVERT_OPTIONS, help='flatten the trees into symbols string in specified style')
-    parser.add_argument('--reverse', action='store_true', help='reverse the trasnlation direction of records')
+    parser.add_argument('--reverse', action='store_true', help='reverse the translation direction of records')
     parser.add_argument('--no-unary', dest='no_unary', action='store_true', help='avoid unary cycle')
     parser.add_argument('--progress', '-p', action='store_true', help='show progress')
     args = parser.parse_args()
