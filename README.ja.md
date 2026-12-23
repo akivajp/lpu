@@ -377,6 +377,7 @@ $ lpu-smt-triangulate [-h] ...
 Moses / Travatar 形式のフレーズテーブル・ルールテーブルに対する操作です。
 `lpu-smt-triangulate` はピボット言語を共有する 2 つのテーブルから
 ピボットフレーズテーブルを構築します。`smt` エクストラが必要です。
+`lpu-smt-normalize` と `lpu-smt-triangulate` には `trie` エクストラも必要です。
 各コマンドのオプションは `--help` を参照してください。
 
 ## 開発

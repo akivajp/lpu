@@ -23,6 +23,8 @@ English version is available in [CHANGELOG.md](CHANGELOG.md).
 - `pycedar` が Windows 向けの wheel を提供するようになったため、Windows でも
   `trie` エクストラをテストするようにしました。README の「Windows では利用
   できない」という記述も改めました。
+- `lpu-smt-normalize` と `lpu-smt-triangulate` に `trie` エクストラが必要な
+  ことを README に明記しました。
 
 ## 0.6.2 (2026-10-16)
 

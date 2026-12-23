@@ -381,7 +381,8 @@ $ lpu-smt-triangulate [-h] ...
 
 Operations over Moses / Travatar style phrase and rule tables.
 `lpu-smt-triangulate` builds a pivot phrase table from two tables sharing
-a pivot language. Requires the `smt` extra. Pass `--help` to each command
+a pivot language. Requires the `smt` extra; `lpu-smt-normalize` and
+`lpu-smt-triangulate` also need the `trie` extra. Pass `--help` to each command
 for its options.
 
 ## Development

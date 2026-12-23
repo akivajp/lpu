@@ -22,6 +22,8 @@
 
 - The `trie` extra is now tested on Windows, since `pycedar` publishes
   Windows wheels. The README no longer lists it as unavailable there.
+- The README states that `lpu-smt-normalize` and `lpu-smt-triangulate` need
+  the `trie` extra.
 
 ## 0.6.2 (2026-10-16)
 
