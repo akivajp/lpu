@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Iterator
-from typing import Any, cast
+from typing import Any, Literal, cast
 from collections.abc import Mapping
 import ast
 import inspect
@@ -345,7 +345,7 @@ class CustomLogger(logging.Logger):
         self.debug(format, extra=extra)
 
     def makeRecord(self, name: str, level: int, fn: str | None, lno: int, msg: Any, args: Any,
-                   exc_info: tuple[Any, Any, Any] | None, func: str | None = None,
+                   exc_info: tuple[Any, Any, Any] | Literal[False] | None, func: str | None = None,
                    extra: Mapping[str, Any] | None = None, sinfo: str | None = None) -> logging.LogRecord:
         """
         A factory method which can be overridden in subclasses to create
