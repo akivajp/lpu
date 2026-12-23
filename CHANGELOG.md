@@ -15,6 +15,9 @@
 - The `--help` of `lpu-smt-normalize` showed the description of
   `lpu-smt-triangulate`, and that of `lpu-exec-parallel` described `%1` and
   `%2` placeholders that do not exist. Several typos are fixed as well.
+- `lpu-smt-normalize`, `lpu-smt-triangulate` and the phrase/rule tables failed
+  with an `OverflowError` on 32-bit Windows, where the node ids of `pycedar`
+  did not fit in the type that received them.
 - The annotation of `makeRecord` in `lpu.common.logging` follows the current
   typeshed, which mypy 2.5 reports otherwise.
 

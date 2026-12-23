@@ -23,7 +23,12 @@ cdef get_track_str(object node):
 
 cdef track2key(object trie_dict, str track):
     cdef list numbers
-    cdef size_t node_id, length
+    # pycedar packs two 32-bit offsets into a node id, so it takes 64 bits on
+    # every platform, while size_t has only 32 on 32-bit Windows.
+    # (pycedar のノード ID は 32 ビットの値を 2 つ詰めたもので、どの環境でも
+    #  64 ビット必要。size_t は 32 ビット版 Windows では 32 ビットしかない)
+    cdef unsigned long long node_id
+    cdef size_t length
     numbers = track[1:-1].split(',')
     node_id = int(numbers[0])
     length  = int(numbers[1])

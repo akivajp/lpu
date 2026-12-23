@@ -15,6 +15,9 @@ English version is available in [CHANGELOG.md](CHANGELOG.md).
 - `lpu-smt-normalize` の `--help` に `lpu-smt-triangulate` の説明が、
   `lpu-exec-parallel` の `--help` に実在しない `%1` と `%2` の説明が表示
   されていました。ほかの誤記もあわせて直しました。
+- 32 ビット版の Windows で、`lpu-smt-normalize`、`lpu-smt-triangulate` と
+  フレーズ/ルールテーブルの処理が `OverflowError` で失敗していました。
+  `pycedar` のノード ID が、受け取る側の型に収まらないためです。
 - `lpu.common.logging` の `makeRecord` の型注釈を、現在の typeshed に
   合わせました。mypy 2.5 でエラーになっていたものです。
 
