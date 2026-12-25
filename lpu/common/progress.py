@@ -415,11 +415,19 @@ def pipe_view(filepaths: Iterable[str], mode: str = 'bytes', header: str | None 
             else:
                 counter.set_position(counter.pos + len(buf))
             counter.view()
+        if max_count > 0:
+            finished += files.rawsize(infile)
     #counter.flush()
     counter.reset()
 
 def view(source: Any, header: str | None = None, max_count: int = -1, env: bool = True) -> Any:
     if env and logging.get_quiet_status():
+        if isinstance(source, str) and source:
+            # A path must still be opened, or the caller would iterate over
+            # the characters of the path. The infinite interval keeps it quiet.
+            # (パスは開く必要がある。そのまま返すと、呼び出し側がパスの文字を
+            #  反復してしまう。更新間隔を無限大にして表示だけを抑止する)
+            return FileReader(source, header or '', refresh=float('inf'))
         # as-is (without progress view)
         return source
     elif isinstance(source, (FileReader,Iterator)):

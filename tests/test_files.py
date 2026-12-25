@@ -480,3 +480,15 @@ class TestSafeRename:
     def test_reports_false_for_a_missing_source(self, tmp_path):
         assert files.safe_rename(str(tmp_path / 'missing'), str(tmp_path / 'dst')) is False
         assert not (tmp_path / 'dst').exists()
+
+
+class TestQuietMode:
+    def test_a_path_is_opened_in_quiet_mode(self, monkeypatch, tmp_path):
+        from lpu.common import progress
+        monkeypatch.setenv('LPU_QUIET', '1')
+        source = tmp_path / 'source.txt'
+        source.write_bytes(b'l1\nl2\n')
+        assert list(progress.view(str(source))) == ['l1\n', 'l2\n']
+        target = tmp_path / 'target.txt'
+        files.concat_into([str(source)], str(target))
+        assert target.read_bytes() == b'l1\nl2\n'
