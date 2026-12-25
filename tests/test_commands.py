@@ -1154,3 +1154,34 @@ class TestDialogEndOfInput:
         result = run_command('lpu.commands.dialog', ['--continue', '--yes'],
                              input_bytes=b'')
         assert result.returncode == 0
+
+
+class TestProgressPipe:
+    @pytest.mark.skipif(os.name == 'nt', reason='requires POSIX pipes')
+    def test_a_closed_pipe_leaves_no_traceback(self, tmp_path):
+        source = tmp_path / 'big.txt'
+        source.write_bytes(b'line\n' * 1000000)
+        code = 'from lpu.commands.progress import main; main()'
+        proc = subprocess.Popen([sys.executable, '-c', code, str(source)],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        proc.stdout.read(1)
+        proc.stdout.close()
+        stderr = proc.stderr.read()
+        proc.stderr.close()
+        assert proc.wait() == 1
+        assert stderr == b''
+
+    def test_the_position_in_gzip_files_stays_within_the_size(
+            self, monkeypatch, tmp_path):
+        import gzip
+        from lpu.common import progress
+        paths = []
+        for name in ['a.gz', 'b.gz']:
+            with gzip.open(tmp_path / name, 'wb') as fobj:
+                fobj.write(b'line\n' * 10000)
+            paths.append(str(tmp_path / name))
+        positions = []
+        monkeypatch.setattr(progress.SpeedCounter, 'set_position',
+                            lambda self, pos, view=False: positions.append(pos))
+        progress.pipe_view(paths, outfunc=lambda buf: None)
+        assert positions[-1] == sum(map(os.path.getsize, paths))

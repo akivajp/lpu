@@ -387,6 +387,7 @@ def pipe_view(filepaths: Iterable[str], mode: str = 'bytes', header: str | None 
     else:
         infiles = [files.bin_stdin]
     counter = SpeedCounter(header=header or '', refresh=refresh, max_count=max_count)
+    finished = 0 # raw size of the files already read / 読み終えたファイルの実サイズ
     for infile in infiles:
         while True:
             buf = infile.read(DEFAULT_BUFFER_SIZE)
@@ -405,7 +406,14 @@ def pipe_view(filepaths: Iterable[str], mode: str = 'bytes', header: str | None 
             else:
                 files.bin_stdout.write(buf)
             counter.add(delta)
-            counter.set_position(counter.pos + len(buf))
+            if max_count > 0:
+                # max_count is the size of the files as stored, so measure the
+                # position on them as well (a gzip file exceeded 100%)
+                # (max_count は圧縮されたままのサイズなので、位置も同じ基準で
+                #  測る。gzip ファイルでは 100% を超えていた)
+                counter.set_position(finished + files.rawtell(infile))
+            else:
+                counter.set_position(counter.pos + len(buf))
             counter.view()
     #counter.flush()
     counter.reset()

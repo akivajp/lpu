@@ -4,6 +4,7 @@
 
 # Standard libraries
 import argparse
+import os
 import sys
 
 # Local libraries
@@ -25,7 +26,16 @@ def cmdPipeView(args: list[str]) -> None:
     mode = 'bytes'
     if parsed.lines:
         mode = 'lines'
-    pipe_view(parsed.filepaths, mode=mode, header=parsed.header, refresh=parsed.refresh)
+    try:
+        pipe_view(parsed.filepaths, mode=mode, header=parsed.header, refresh=parsed.refresh)
+        sys.stdout.flush()
+    except BrokenPipeError:
+        # The reader (e.g. head) has gone. Point stdout to the null device so
+        # that the flush at the interpreter exit does not fail again.
+        # (読み手 (head など) が終了した。インタプリタ終了時の flush が再び
+        #  失敗しないよう、標準出力を null デバイスに向ける)
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        sys.exit(1)
 
 def main() -> None:
     cmdPipeView(sys.argv[1:])
