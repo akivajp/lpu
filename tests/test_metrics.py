@@ -264,3 +264,9 @@ class TestRanking:
             ranks = [rng.randint(1, 10) for _ in range(rng.randint(1, 8))]
             mrr = ranking.calc_mean_reciprocal_rank(ranks)
             assert ranking.calc_precision_at_k(ranks, 1) <= mrr <= 1.0
+
+
+def test_bleu_of_an_empty_hypothesis_is_zero():
+    '''空の仮説文では、例外ではなく 0 を返すこと。'''
+    for smooth in (False, True):
+        assert bleu.eval_bleu(['a', 'b'], [], smooth=smooth) == 0.0

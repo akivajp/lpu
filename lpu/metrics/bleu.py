@@ -40,6 +40,8 @@ def calc_ngram_precision(
 def calc_breavity_penalty(ref: Sequence[str], hyp: Sequence[str]) -> float:
     if len(hyp) >= len(ref):
         return 1.0
+    elif len(hyp) == 0:
+        return 0.0
     else:
         return math.exp(1 - len(ref) / float(len(hyp)))
 
