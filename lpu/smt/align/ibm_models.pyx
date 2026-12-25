@@ -97,7 +97,8 @@ cdef class Vocab:
         #  改行するため対応がずれ、gzip ファイルも扱えない)
         trg_file = files.open(trg_path, 'rb')
         sent_pairs = []
-        for src_line, trg_line in zip(src_file, trg_file):
+        for src_line, trg_bytes in zip(src_file, trg_file):
+            trg_line = text.to_str(trg_bytes)
             if character_based:
                 # Strip CR as well as LF. progress.FileReader reads bytes and
                 # decodes them itself, so it performs no newline translation,
@@ -328,7 +329,7 @@ def check_train_config(conf):
 def check_test_config(conf):
     logger.debug("conf => %r"%(conf,))
     save_score_path = conf.get('save_scores', None)
-    decode_align_path = conf.get('save_scores', None)
+    decode_align_path = conf.get('decode_align', None)
     if not any([save_score_path, decode_align_path]):
         logger.error("At least one of following arguments is necessary:")
         logger.error("* --save-scores | --scores | -s")
@@ -355,17 +356,17 @@ def train_ibm_models(conf, **others):
         Model2Trainer.train(trainer, conf.data.iteration_limit)
     except KeyboardInterrupt as k:
         logger.warning('interuppted by keyboard')
-        logger.info("forcing to dump alignments and scores")
         if trainer.sent_pairs is None:
             return False
+        logger.info("forcing to dump alignments and scores")
     except Exception as e:
-        logger.exception(e)
         if trainer.sent_pairs is None:
             # The corpus was not loaded, so there is nothing to save. Opening
             # the outputs would only empty the existing files.
             # (コーパスを読めておらず、保存するものが無い。出力を開くと
             #  既存のファイルを空にするだけになる)
             raise
+        logger.exception(e)
     logger.info("----")
     #trainer.model.save_trans_dist(conf.data.save_trans_path, conf.data.threshold, conf.data.nbest)
     trainer.save_trans_dist(conf.data.save_trans_path, conf.data.threshold, conf.data.nbest)
@@ -389,9 +390,13 @@ def score_ibm_model(conf, **others):
     character_based = conf.get('character', False)
     try:
         sent_pairs = trainer.model.vocab.load_sent_pairs(conf.data.src_path, conf.data.trg_path, character_based)
-        with open(conf.data.trans_path) as fobj:
+        with files.open(conf.data.trans_path, 'rb') as fobj:
             for line in fobj:
-                fields = line.strip().split('\t')
+                # A word can be a space itself (--character) or empty, so
+                # only the line ending is stripped.
+                # (語が空白そのもの (--character) や空のことがあるため、
+                #  改行だけを除去する)
+                fields = text.to_str(line).strip('\r\n').split('\t')
                 if len(fields) == 3:
                     src, trg, prob = fields
                     trainer.model.vocab.src.str2id(src)
@@ -405,7 +410,7 @@ def score_ibm_model(conf, **others):
         logger.info("loading word translation distribution file: {}".format(conf.data.trans_path))
         with progress.view(conf.data.trans_path) as fobj:
             for line in fobj:
-                fields = line.strip().split('\t')
+                fields = line.strip('\r\n').split('\t')
                 if len(fields) == 3:
                     src, trg, prob = fields
                     src = trainer.model.vocab.src.str2id(src)
@@ -420,12 +425,20 @@ def score_ibm_model(conf, **others):
                     trainer.model.trans_dist[src,trg] = prob
         if conf.data.align_path is not None:
             logger.info("loading alignment distribution file: {}".format(conf.data.align_path))
+            max_len_src = trainer.model.vocab.max_len_src
+            max_len_trg = trainer.model.vocab.max_len_trg
             with progress.view(conf.data.align_path) as fobj:
                 for line in fobj:
                     fields = line.strip().split('\t')
-                    if len(fields) == 5:
+                    # lpu-word-align-train appends the count as the 6th field
+                    # (lpu-word-align-train は 6 列目に頻度を付ける)
+                    if len(fields) in (5, 6):
                         len_src, len_trg, pos_trg, pos_src = [int(index) for index in fields[0:4]]
                         prob = float(fields[4])
+                        if len_src >= max_len_src or len_trg > max_len_trg:
+                            # longer than any sentence to be scored
+                            # (対象のどの文よりも長い)
+                            continue
                         trainer.model.align_dist[len_src-1,len_trg-1,pos_trg-1,pos_src] = prob
         if conf.data.save_scores:
             trainer.model.calc_and_save_scores(conf.data.save_scores, sent_pairs, character_based)

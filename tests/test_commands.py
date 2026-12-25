@@ -1316,3 +1316,49 @@ class TestWordAlignTrain:
         (tmp_path / 'trans').write_bytes(b'old')
         assert self._train(tmp_path, 'missing', 't').returncode != 0
         assert (tmp_path / 'trans').read_bytes() == b'old'
+
+
+@requires_smt
+class TestWordAlignScore:
+    def _run(self, tmp_path, entry, *args):
+        result = run_command('lpu.smt.align.ibm_models', args,
+                             cwd=str(tmp_path), entry=entry)
+        assert result.returncode == 0, result.stderr.decode('utf-8', 'replace')
+        assert b'Traceback' not in result.stderr
+        return result
+
+    def test_decode_alone_reads_every_trained_file(self, tmp_path):
+        (tmp_path / 's').write_bytes(b'a b\nc d e f\n')
+        (tmp_path / 't').write_bytes(b'x y\nz w v u\n')
+        self._run(tmp_path, 'main_train', 's', 't', 'trans', 'align')
+        # Shorter than the training data, whose entries must be skipped
+        # (学習時より短い文だけなので、範囲外の行は読み飛ばされる)
+        (tmp_path / 's2').write_bytes(b'a b\n')
+        (tmp_path / 't2').write_bytes(b'x y\n')
+        self._run(tmp_path, 'main_score', '--quiet', '-d', 'decoded',
+                  's2', 't2', 'trans', 'align')
+        assert (tmp_path / 'decoded').read_text(encoding='utf-8')
+
+    def test_the_alignment_file_has_an_effect(self, tmp_path):
+        (tmp_path / 's').write_bytes(b'a b\n')
+        (tmp_path / 't').write_bytes(b'x y\n')
+        (tmp_path / 'trans').write_bytes(b'a\tx\t0.5\t1\n')
+        # The 6 columns written by lpu-word-align-train
+        # (lpu-word-align-train が書き出す 6 列の形式)
+        (tmp_path / 'align').write_bytes(
+            b'2\t2\t1\t2\t0.99\t1\n2\t2\t2\t1\t0.99\t1\n')
+        self._run(tmp_path, 'main_score', '-d', 'decoded',
+                  's', 't', 'trans', 'align')
+        assert (tmp_path / 'decoded').read_text(
+            encoding='utf-8').split() == ['1-2', '2-1']
+
+    def test_words_made_of_spaces(self, tmp_path):
+        (tmp_path / 's').write_bytes(b'a b\n')
+        (tmp_path / 't').write_bytes(b'x\n')
+        (tmp_path / 'trans').write_bytes(b' \tx\t0.9\t1\n')
+        self._run(tmp_path, 'main_score', '--character', '-d', 'decoded',
+                  's', 't', 'trans')
+        # The space is the 2nd character of the source
+        # (空白は原言語側の 2 文字目)
+        assert (tmp_path / 'decoded').read_text(
+            encoding='utf-8').split() == ['1-0']
