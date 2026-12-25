@@ -33,6 +33,8 @@
   counts as a refusal now.
 - `lpu-progress` ended in a traceback with `| head`, and showed more than 100%
   for gzip files.
+- `lpu-progress` showed and passed on nothing until 10 MB had arrived, or the
+  input ended. Slow input is passed on as it arrives now.
 - With `LPU_QUIET=1` or `--quiet`, commands that show a progress read the path
   itself instead of the file.
 - `TwoWayIDMap.id2str()` crashed the process for an ID out of range. It raises

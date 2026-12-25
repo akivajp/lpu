@@ -13,6 +13,8 @@ source checkout.
 import os
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 from typing import ClassVar
 
@@ -1170,6 +1172,31 @@ class TestProgressPipe:
         proc.stderr.close()
         assert proc.wait() == 1
         assert stderr == b''
+
+    def test_slow_input_is_passed_on_as_it_arrives(self):
+        '''A line must come out before the input ends
+
+        入力が終わる前でも、届いた行が出力されること。
+        '''
+        code = 'from lpu.commands.progress import main; main()'
+        proc = subprocess.Popen([sys.executable, '-c', code],
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        # Ends the input if nothing comes out, so that the test cannot hang
+        # (何も出力されない場合は入力を終わらせ、テストが止まらないようにする)
+        timer = threading.Timer(10, proc.stdin.close)
+        timer.start()
+        start = time.monotonic()
+        try:
+            for line in [b'first\n', b'second\n']:
+                proc.stdin.write(line)
+                proc.stdin.flush()
+                assert proc.stdout.readline() == line
+            assert time.monotonic() - start < 10
+        finally:
+            timer.cancel()
+            proc.stdin.close()
+            proc.stdout.close()
+            proc.wait()
 
     def test_the_position_in_gzip_files_stays_within_the_size(
             self, monkeypatch, tmp_path):

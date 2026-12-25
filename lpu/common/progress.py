@@ -389,8 +389,18 @@ def pipe_view(filepaths: Iterable[str], mode: str = 'bytes', header: str | None 
     counter = SpeedCounter(header=header or '', refresh=refresh, max_count=max_count)
     finished = 0 # raw size of the files already read / 読み終えたファイルの実サイズ
     for infile in infiles:
+        # read() waits until the whole buffer is filled, so nothing would be
+        # shown or passed on for a long time when the input is slow. read1()
+        # returns what has arrived. A gzip file is not read this way, since
+        # its chunks would be small.
+        # (read() はバッファが埋まるまで待つため、入力が遅いと表示も出力も
+        #  長時間進まない。read1() は届いた分だけを返す。gzip は細切れになる
+        #  ため対象にしない)
+        read = infile.read
+        if isinstance(infile, io.BufferedReader):
+            read = infile.read1
         while True:
-            buf = infile.read(DEFAULT_BUFFER_SIZE)
+            buf = read(DEFAULT_BUFFER_SIZE)
             if mode == 'bytes':
                 delta = len(buf)
             elif mode == 'lines':
@@ -405,6 +415,7 @@ def pipe_view(filepaths: Iterable[str], mode: str = 'bytes', header: str | None 
                 outfunc(buf)
             else:
                 files.bin_stdout.write(buf)
+                files.bin_stdout.flush()
             counter.add(delta)
             if max_count > 0:
                 # max_count is the size of the files as stored, so measure the
