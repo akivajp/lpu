@@ -533,3 +533,16 @@ class TestSafeCopyKeepsTheData:
         (tmp_path / 'sub').mkdir()
         assert files.safe_link('src', 'sub/link')
         assert (tmp_path / 'sub' / 'link').read_bytes() == b'data'
+
+
+def test_gzip_text_is_decoded_like_plain_text(tmp_path):
+    '''非圧縮と gzip で、不正なバイト列を含むテキストが同じ結果になること。'''
+    data = '日本語'.encode() + b'\xff\n'
+    (tmp_path / 'plain').write_bytes(data)
+    with gzip.open(tmp_path / 'text.gz', 'wb') as fobj:
+        fobj.write(data)
+    contents = []
+    for name in ['plain', 'text.gz']:
+        with files.open(str(tmp_path / name), 'rt') as fobj:
+            contents.append(fobj.read())
+    assert contents == ['日本語\\xff\n'] * 2

@@ -329,9 +329,6 @@ def safe_copy(src: str, dst: str, log: bool = True) -> bool:
     """
     if not os.path.exists(src):
         return False
-    # copy2 は既存ファイルを上書きするが、コピー先がシンボリックリンクだと
-    # リンク先を書き換えてしまうため、先に削除して実体を切り離す
-    safe_remove(dst, log=False)
     if log:
         logger.debug(f'copying file: "{src}" -> "{dst}"')
     # copy2 は既存ファイルを上書きするが、コピー先がシンボリックリンクだと
@@ -371,12 +368,12 @@ def safe_link(src: str, dst: str, log: bool = True) -> bool:
     Returns:
         True if a link was created, False if the source does not exist.
             リンクを作成できたら True、リンク元が存在しなければ False。
-    if os.path.exists(dst) and os.path.samefile(src, dst):
-        # 既に同じ実体を指している。削除するとデータを失いうるため何もしない
-        return True
     """
     if not os.path.exists(src):
         return False
+    if os.path.exists(dst) and os.path.samefile(src, dst):
+        # 既に同じ実体を指している。削除するとデータを失いうるため何もしない
+        return True
     safe_remove(dst, log=False)
     try:
         os.link(src, dst)
@@ -430,10 +427,13 @@ def open(filename: str, mode: str = 'r') -> io.IOBase:
     # typed as Any.
     # (gzip.open と _open の typeshed 上の型が異なるため Any で受ける)
     file_obj: Any
-    if get_ext(filename) == '.gz':
-        file_obj = gzip.open(filename, mode)
-    elif mode.find('r') >= 0 and is_gzipped(filename):
-        file_obj = gzip.open(filename, mode)
+    if get_ext(filename) == '.gz' or (mode.find('r') >= 0 and is_gzipped(filename)):
+        if mode.find('t') >= 0:
+            # Same as for a plain file; the default depends on the locale
+            # (非圧縮の場合と揃える。既定ではロケールに依存する)
+            file_obj = gzip.open(filename, mode, encoding='utf-8', errors='backslashreplace')
+        else:
+            file_obj = gzip.open(filename, mode)
     else:
         #logger.debug("normal open mode")
         if mode.find('t') >= 0 and sys.version_info[0] >= 3:
