@@ -2,6 +2,45 @@
 
 日本語版は [CHANGELOG.ja.md](CHANGELOG.ja.md) にあります。
 
+## Unreleased
+
+### Fixed
+
+- Data was lost when the output was the same file as the input:
+  `lpu-random-split`, `lpu-smt-filter`, `lpu-smt-normalize`,
+  `lpu-smt-convert-extract`, `lpu-smt-make-glue-rules` and
+  `files.concat_into()` emptied it. They stop with an error now.
+  `safe_copy()` and `safe_link()` do nothing in that case, and `safe_copy()`
+  keeps the old output when it fails.
+- `lpu-random-split` with `*` could put the same lines into several splits,
+  when the other sizes exceeded the number of lines.
+- `lpu-exec-parallel` waited forever when run again after a wrong input path,
+  an empty input or an interruption, and joined unfinished outputs when several
+  workers shared a directory. It passes the bytes of the input unchanged now,
+  whatever their encoding and line endings are.
+- `lpu-clean-parallel` ignored `--ratio`, exited with 0 on a full disk with the
+  sides no longer aligned, ignored `-D` for absolute paths, and dropped every
+  line of a gzip file. `--ratio` has no default: the documented 9.0 was never
+  applied.
+- `lpu-word-align-train` crashed on a target sentence longer than all the
+  source sentences, and could not read a gzip file on the target side.
+- `lpu-word-align-score` ignored the alignment file written by
+  `lpu-word-align-train`, and rejected `--decode-align` alone.
+- `lpu-smt-filter` and others rewrote features such as `glue=1` into
+  `glue=2.718281828459045`.
+- `lpu-wait-files` ignored `--delay` and `--quiet`.
+- `lpu-dialog` printed the question endlessly at the end of the input. That
+  counts as a refusal now.
+- `lpu-progress` ended in a traceback with `| head`, and showed more than 100%
+  for gzip files.
+- With `LPU_QUIET=1` or `--quiet`, commands that show a progress read the path
+  itself instead of the file.
+- `TwoWayIDMap.id2str()` crashed the process for an ID out of range. It raises
+  an `IndexError` now. Looking up a key in `Dict` no longer scans all of them.
+- The edit distance between trees whose leaves have parentheses was always 0,
+  and `eval_bleu()` failed for an empty hypothesis.
+- gzip text is read as UTF-8 like plain text, not in the encoding of the locale.
+
 ## 0.6.3 (2026-12-23)
 
 ### Fixed
