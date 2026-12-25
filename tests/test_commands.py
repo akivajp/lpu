@@ -1014,6 +1014,40 @@ class TestWordAlign:
         assert result.returncode == 1
 
 
+    @pytest.mark.parametrize('by_env', [False, True])
+    def test_quiet_training_shows_only_problems(self, tmp_path, monkeypatch,
+                                                by_env):
+        '''--quiet hides the training steps, but neither warnings nor errors
+
+        --quiet は学習の経過だけを隠し、警告とエラーは表示すること。
+        '''
+        if by_env:
+            monkeypatch.setenv('LPU_QUIET', '1')
+        quiet = [] if by_env else ['--quiet']
+        (tmp_path / 's').write_bytes(b'a b\na\n')
+        (tmp_path / 't').write_bytes(b'x y\nx\n')
+        result = run_command('lpu.smt.align.ibm_models',
+                             [*quiet, 's', 't', 'trans', 'align'],
+                             cwd=str(tmp_path), entry='main_train')
+        assert result.returncode == 0
+        assert result.stderr == b''
+        assert (tmp_path / 'trans').stat().st_size > 0
+        if by_env:
+            # LPU_QUIET hides the warnings of every module
+            # (LPU_QUIET は全モジュールの警告も隠す)
+            return
+        (tmp_path / 't').write_bytes(b'x y\n')
+        result = run_command('lpu.smt.align.ibm_models',
+                             [*quiet, 's', 't', 'trans'],
+                             cwd=str(tmp_path), entry='main_train')
+        assert b'numbers of lines differ' in result.stderr
+        result = run_command('lpu.smt.align.ibm_models',
+                             [*quiet, 's', 'missing', 'trans'],
+                             cwd=str(tmp_path), entry='main_train')
+        assert result.returncode != 0
+        assert b'missing' in result.stderr
+
+
 class TestExecParallelRecovery:
     '''Reruns in the same working directory, and data other than UTF-8 text
 
