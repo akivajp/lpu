@@ -1097,6 +1097,27 @@ class TestExecParallelRecovery:
         (tmp_path / 'fixed').write_bytes(b'')
         assert self._run(tmp_path, *args).returncode == 0
 
+    def test_rerun_warns_about_another_input_or_command(self, tmp_path):
+        source = tmp_path / 'input.txt'
+        source.write_bytes(b'a\nb\n')
+        assert self._run(tmp_path, self.CAT).returncode == 0
+        # Nothing has changed (何も変わっていなければ、警告しない)
+        assert b'previous run' not in self._run(tmp_path, self.CAT).stderr
+        result = self._run(tmp_path, self.CAT + ' ')
+        assert b'the command was: ' in result.stderr
+        # The same size, but written later (大きさは同じで、後から書かれた)
+        source.write_bytes(b'x\ny\n')
+        later = os.path.getmtime(source) + 10
+        os.utime(source, (later, later))
+        result = self._run(tmp_path, self.CAT)
+        assert b'the input was modified later' in result.stderr
+        source.write_bytes(b'a\nb\nc\n')
+        result = self._run(tmp_path, self.CAT)
+        assert b'the input is different' in result.stderr
+        # The results are still reused, as before (結果は従来どおり使われる)
+        assert result.returncode == 0
+        assert (tmp_path / 'output.txt').read_bytes() == b'a\nb\n'
+
     def test_retry_failed_works_for_the_first_run(self, tmp_path):
         (tmp_path / 'input.txt').write_bytes(b'a\n')
         assert self._run(tmp_path, '--retry-failed', self.CAT).returncode == 0

@@ -65,6 +65,8 @@
   where it failed in the previous run. It stops with an error if the input, the
   split, or the command of the other parts has changed. Without the option,
   nothing changes: the failed parts are still skipped.
+- `lpu-exec-parallel` warns when it reuses the results of a previous run
+  although the input or the command has changed.
 
 ## 0.6.3 (2026-12-23)
 

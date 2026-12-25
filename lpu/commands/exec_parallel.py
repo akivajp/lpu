@@ -257,6 +257,50 @@ def prepareRetry(conf: Config) -> bool:
                 remove(f'{tmpdir}/report.{phase}.{state}')
     return True
 
+def warnIfChanged(conf: Config) -> None:
+    '''warn when the results to be reused may be those of something else
+
+    Only cheap checks are made here, since this also runs for every worker
+    that joins a run in progress. They are skipped for an input that is not a
+    regular file, which can be read only once.
+
+    再利用する結果が、別の入力やコマンドのものかもしれないときに警告する。
+    実行中の処理に加わるワーカーでも毎回動くので、軽い確認だけを行う。
+    通常のファイルでない入力は、一度しか読めないため調べない。
+    '''
+    tmpdir = conf.data.tmpdir
+    prefix = getSplitPrefix(conf)
+    numChunks = conf.data.numChunks
+    digits = len(str(numChunks))
+    names = [int2str(number, digits) for number in range(1, numChunks+1)]
+    changes: list[str] = []
+    try:
+        if os.path.isfile(conf.data.inPath):
+            size = sum(os.path.getsize(f'{prefix}.{name}.in') for name in names)
+            if os.path.getsize(conf.data.inPath) != size:
+                changes.append('the input is different')
+            elif os.path.getmtime(conf.data.inPath) > os.path.getmtime(f'{tmpdir}/config.json'):
+                changes.append('the input was modified later')
+    except OSError as e:
+        logger.debug(f"The input could not be compared: {e!r}")
+    for name in names:
+        if not os.path.exists(f'{tmpdir}/report.cmd.{name}.done'):
+            continue
+        try:
+            with open(f'{tmpdir}/report.cmd.{name}.command', encoding='utf-8') as fobj:
+                command = json.load(fobj)
+        except (OSError, ValueError):
+            # Made by an earlier version (以前の版で作られたもの)
+            continue
+        if command != conf.data.command:
+            changes.append(f'the command was: {command}')
+            break
+    if changes:
+        logger.warning(
+            "The results of the previous run are used, although "
+            f"{' and '.join(changes)}. "
+            f"To start over, remove the working directory: {tmpdir}")
+
 def waitPhaseDone(conf: Config, phase: str) -> bool:
     tmpdir = conf.data.tmpdir
     #basename = conf.data.basename
@@ -312,6 +356,7 @@ def splitFile(conf: Config) -> bool | None:
         #  優先する)
         conf.data.numChunks = json.loads(strConfig)['numChunks']
         logger.debug(conf)
+        warnIfChanged(conf)
         return True
     try:
         return splitIntoChunks(conf, configFile)
