@@ -97,7 +97,7 @@ cdef class Vocab:
         #  改行するため対応がずれ、gzip ファイルも扱えない)
         trg_file = files.open(trg_path, 'rb')
         sent_pairs = []
-        for src_line, trg_bytes in zip(src_file, trg_file):
+        for src_line, trg_bytes in files.zip_lines([src_file, trg_file], [src_path, trg_path]):
             trg_line = text.to_str(trg_bytes)
             if character_based:
                 # Strip CR as well as LF. progress.FileReader reads bytes and

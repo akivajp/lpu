@@ -133,8 +133,8 @@ def cleanParallel(**args: Any) -> None:
     infiles: list[Any] = [files.open(path,'rb') for path in srcFilePaths]
     outfiles = [open(path, 'w', encoding='utf-8') for path in outPaths]
     infiles[0] = progress.view(infiles[0], header='processing')
-    # 対訳の片側だけ行数が多い場合、従来動作どおり短い側で打ち切る
-    for i, raw_lines in enumerate(zip(*infiles, strict=False)):
+    # 対訳の片側だけ行数が多い場合、警告したうえで、従来動作どおり短い側で打ち切る
+    for i, raw_lines in enumerate(files.zip_lines(infiles, srcFilePaths)):
         try:
             lines = [text.to_unicode(line.strip()) for line in raw_lines]
             if args.get('normalize', False):

@@ -13,7 +13,8 @@ import shutil
 import sys
 import tempfile
 import time
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from itertools import zip_longest
 from typing import Any, cast
 
 # Local libraries
@@ -268,6 +269,25 @@ def check_not_input(output_path: str, input_paths: Iterable[str]) -> None:
         if os.path.isfile(output_path) and os.path.isfile(input_path) \
                 and os.path.samefile(output_path, input_path):
             raise ValueError(f"output file is the same as input file: '{output_path}'")
+
+def zip_lines(infiles: Iterable[Iterable[Any]], paths: Iterable[str]) -> Iterator[tuple[Any, ...]]:
+    '''iterate over the lines of parallel files together, up to the shortest one
+
+    Warns if the numbers of lines differ: the files are probably not parallel,
+    or one of them is incomplete.
+
+    対訳ファイルの行を組にして、最も短いファイルの終わりまで反復する。
+    行数が合わない場合は警告する。対訳になっていないか、どれかが途中で
+    切れている可能性が高いため。
+    '''
+    for i, lines in enumerate(zip_longest(*infiles)):
+        if None in lines:
+            ended = [path for path, line in zip(paths, lines, strict=True) if line is None]
+            logger.warning(
+                f"the numbers of lines differ: {', '.join(ended)} ended after {i} lines, "
+                "and the rest of the other files is ignored")
+            return
+        yield lines
 
 # The safe_* helpers below share one contract: a missing source is not an
 # error (they report it by returning False / 0), while any other OSError

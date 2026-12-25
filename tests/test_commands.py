@@ -1389,3 +1389,37 @@ class TestWordAlignScore:
         # (空白は原言語側の 2 文字目)
         assert (tmp_path / 'decoded').read_text(
             encoding='utf-8').split() == ['1-0']
+
+
+class TestDifferentNumbersOfLines:
+    '''Dropping the rest of the longer file must not go unnoticed
+
+    長いほうの残りを、黙って捨てないこと。
+    '''
+
+    COMMANDS: ClassVar = {
+        'clean': ('lpu.commands.clean_parallel', ['c.en', 'c.fr', 'out'], 'main'),
+        'split': ('lpu.commands.random_split', [
+            '--input', 'c.en', 'c.fr', '--suffixes', 'en', 'fr',
+            '--tags', 'out', '--split-sizes', '*'], 'main'),
+        'align': ('lpu.smt.align.ibm_models', ['c.en', 'c.fr', 'out'], 'main_train'),
+    }
+
+    @pytest.mark.parametrize('name', [
+        'clean', 'split', pytest.param('align', marks=requires_smt)])
+    @pytest.mark.parametrize('numbers', [(2, 3), (3, 2), (2, 2)])
+    def test_a_warning_is_shown(self, tmp_path, name, numbers):
+        for lang, number in zip(['en', 'fr'], numbers, strict=True):
+            (tmp_path / f'c.{lang}').write_bytes(b'a b\n' * number)
+        module, args, entry = self.COMMANDS[name]
+        result = run_command(module, args, cwd=str(tmp_path), entry=entry)
+        stderr = result.stderr.decode('utf-8', 'replace')
+        assert result.returncode == 0, stderr
+        if numbers == (2, 2):
+            assert 'numbers of lines differ' not in stderr
+        else:
+            shorter = 'c.en' if numbers[0] == 2 else 'c.fr'
+            assert f'{shorter} ended after 2 lines' in stderr
+        if name != 'align':
+            assert (tmp_path / ('c.out.en' if name == 'clean' else 'out.en')
+                    ).read_bytes().count(b'\n') == 2

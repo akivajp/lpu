@@ -22,8 +22,8 @@ def get_valid_indices(conf: Config) -> list[int]:
     infiles = [files.open(path,'rb') for path in conf.data.inpaths]
     infiles[0] = progress.view(infiles[0], 'loading')
     #for i, lines in enumerate(progress.view(compat.zip(*infiles), 'loading')):
-    # 対訳の片側だけ行数が多い場合、従来動作どおり短い側で打ち切る
-    for i, raw_lines in enumerate(zip(*infiles, strict=False)):
+    # 対訳の片側だけ行数が多い場合、警告したうえで、従来動作どおり短い側で打ち切る
+    for i, raw_lines in enumerate(files.zip_lines(infiles, conf.data.inpaths)):
         try:
             lines = map(text.to_unicode, raw_lines)
             if conf.data.ignore_empty:

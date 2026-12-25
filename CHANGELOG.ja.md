@@ -33,6 +33,9 @@ English version is available in [CHANGELOG.md](CHANGELOG.md).
   100% を超えていました。
 - `lpu-progress` は、10MB たまるか入力が終わるまで、表示も出力も進みません
   でした。届いた分から順に流すようにしました。
+- `lpu-clean-parallel`、`lpu-random-split` と単語アライメントのコマンドは、
+  ファイルの行数が合わないときに警告を出します。長いほうの残りを使わない点は、
+  これまでと同じです。
 - `LPU_QUIET=1` や `--quiet` を指定すると、進捗を表示するコマンドが、ファイルの
   代わりにパスの文字列そのものを読んでいました。
 - `TwoWayIDMap.id2str()` に範囲外の ID を渡すと、プロセスごと落ちていました。

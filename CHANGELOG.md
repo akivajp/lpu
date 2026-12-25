@@ -35,6 +35,9 @@
   for gzip files.
 - `lpu-progress` showed and passed on nothing until 10 MB had arrived, or the
   input ended. Slow input is passed on as it arrives now.
+- `lpu-clean-parallel`, `lpu-random-split` and the word alignment commands warn
+  when the files have different numbers of lines. The rest of the longer ones is
+  ignored, as before.
 - With `LPU_QUIET=1` or `--quiet`, commands that show a progress read the path
   itself instead of the file.
 - `TwoWayIDMap.id2str()` crashed the process for an ID out of range. It raises
