@@ -28,7 +28,7 @@ except ImportError as exc:
     raise ImportError(
         "module 'pycedar' is required by 'lpu.data_structs.trie' "
         "but not installed; please install it "
-        "(e.g. $ pip install 'lpu[smt]' or $ pip install pycedar)"
+        "(e.g. $ pip install 'lpu[trie]' or $ pip install pycedar)"
     ) from exc
 
 class IDMap:
@@ -109,6 +109,10 @@ class IDMap:
     #def __has__(self, str key):
     def __has__(self, key):
         return self.str2id(key) >= 0
+    def __contains__(self, key):
+        # Without this, `in` falls back to scanning every key by __iter__
+        # (これが無いと `in` は __iter__ で全キーを走査する)
+        return isinstance(key, str) and self.str2id(key) >= 0
     def __iter__(self):
         return self.keys()
     def __len__(self):
@@ -126,17 +130,22 @@ class TwoWayIDMap(IDMap):
     @cython.locals(n = cython.size_t)
     def append(self, key):
         n = IDMap.append(self, key)
-        if n >= self.keyList.size():
-            self.keyList.push_back(text.to_bytes(key))
-        else:
-            #self.keyList[n] = key
-            self.keyList[n] = text.to_bytes(key)
+        # purge() may have dropped the slots of removed IDs, which are reused
+        # (purge() で切り詰めた ID が再利用されることがあるため、必要な分を戻す)
+        while n >= self.keyList.size():
+            self.keyList.push_back(b'')
+        #self.keyList[n] = key
+        self.keyList[n] = text.to_bytes(key)
         return n
 
     @cython.locals(key = string)
     def id2str(self, num):
         if num == 0 and self.numEmpty > 0:
             return ''
+        # std::deque does not check the bounds by itself
+        # (std::deque は範囲を検査しない)
+        if num < 0 or num >= self.keyList.size():
+            raise IndexError(num)
         key = self.keyList[num]
         #if key:
         if not key.empty():
@@ -292,6 +301,8 @@ class Dict:
     def __has__(self, key):
         if not key:
             raise KeyError(key)
+        return key in self.idmap
+    def __contains__(self, key):
         return key in self.idmap
     def __iter__(self):
         return self.keys()

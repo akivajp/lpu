@@ -221,3 +221,39 @@ class TestDict:
         mapping['foo'] = {'a': 1}
         assert mapping.get('foo') == {'a': 1}
         assert mapping.get('missing', 'default') == 'default'
+
+
+@requires_trie
+class TestTrieBounds:
+    @pytest.mark.parametrize('number', [-1, 2, 10**7])
+    def test_an_unknown_id_raises_an_index_error(self, number):
+        from lpu.data_structs.trie import TwoWayIDMap
+        idmap = TwoWayIDMap()
+        idmap.append('a')
+        with pytest.raises(IndexError):
+            idmap.id2str(number)
+
+    def test_ids_are_usable_again_after_purge(self):
+        from lpu.data_structs.trie import TwoWayIDMap
+        idmap = TwoWayIDMap()
+        for key in 'abc':
+            idmap.append(key)
+        idmap.remove('b')
+        idmap.remove('c')
+        idmap.purge()
+        for key in 'xyz':
+            assert idmap.id2str(idmap.append(key)) == key
+        assert sorted(idmap.keys()) == ['a', 'x', 'y', 'z']
+
+    def test_membership_does_not_scan_the_keys(self):
+        from lpu.data_structs import trie
+        for cls in (trie.IDMap, trie.TwoWayIDMap, trie.Dict):
+            assert '__contains__' in dir(cls)
+        mapping = trie.Dict()
+        assert '' not in mapping
+        mapping['a'] = 1
+        mapping[''] = 2
+        assert 'a' in mapping
+        assert '' in mapping
+        assert 'b' not in mapping
+        assert 1 not in mapping
