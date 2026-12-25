@@ -39,6 +39,10 @@ English version is available in [CHANGELOG.md](CHANGELOG.md).
   (出力の結合は従来どおり行います)、`lpu-word-align-score` のエラー全般、
   `lpu-word-align-train` の学習中のエラー。
 - `lpu-wait-files` の `--delay` と `--quiet` が効いていませんでした。
+- 動作の変更: `lpu-word-align-train --quiet` で、学習の経過と読み込みの進捗も
+  表示しないようにしました。入力についての警告とエラーは、これまでどおり表示
+  します。`LPU_QUIET=1` も効くようになりました。これまでどおり経過を見るには、
+  `--quiet` を外してください。
 - `lpu-dialog` が、入力の終わりで質問を際限なく出力していました。拒否として
   扱います。
 - `lpu-progress` が `| head` でトレースバックを出し、gzip ファイルでは進捗率が

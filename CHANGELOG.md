@@ -42,6 +42,10 @@
   (the outputs are still joined), `lpu-word-align-score` for any error, and
   `lpu-word-align-train` for an error during the training.
 - `lpu-wait-files` ignored `--delay` and `--quiet`.
+- Behavior change: `lpu-word-align-train --quiet` hides the steps of the
+  training and the progress of loading too. Warnings about the input and errors
+  are still shown. `LPU_QUIET=1` works as well now. Leave out `--quiet` to see
+  the steps as before.
 - `lpu-dialog` printed the question endlessly at the end of the input. That
   counts as a refusal now.
 - `lpu-progress` ended in a traceback with `| head`, and showed more than 100%
