@@ -87,6 +87,10 @@ def random_split(conf: Config | dict[str, Any], **others: Any) -> bool:
         split_indices.append( set(indices[start:start+size]) )
         start += size
     split_sizes = list( map(len, split_indices) )
+    for prefix, suffix in zip(prefixes, suffixes, strict=True):
+        for tag in tags:
+            outpath = f"{prefix}{tag}.{suffix}" if suffix else f"{prefix}{tag}"
+            files.check_not_input(outpath, inpaths)
     # check_config() が3要素の長さ一致を保証する
     for inpath, prefix, suffix in zip(inpaths, prefixes, suffixes, strict=True):
         infile = files.open(inpath, 'rb')
@@ -106,14 +110,14 @@ def random_split(conf: Config | dict[str, Any], **others: Any) -> bool:
             for file_index, outfile in enumerate(outfiles):
                 if line_index in split_indices[file_index]:
                     outfile.write(line)
-    if conf.data.ids:
-        for file_index, tag in enumerate(tags):
-            outpath = f"{tag}.{conf.data.ids}"
-            if prefix:
         # An error at the last flush is ignored without an explicit close
         # (明示的に閉じないと、最後の書き出しの失敗が無視される)
         for outfile in outfiles:
             outfile.close()
+    if conf.data.ids:
+        for file_index, tag in enumerate(tags):
+            outpath = f"{tag}.{conf.data.ids}"
+            if prefix:
                 outpath = prefix + outpath
             genIDs = iter(sorted(split_indices[file_index]))
             if progress:
@@ -122,11 +126,11 @@ def random_split(conf: Config | dict[str, Any], **others: Any) -> bool:
             for line_index in genIDs:
                 # line index is zero origin, line id should be +1
                 outfile.write(f"{line_index + 1}\n")
+            outfile.close()
     return True
 
 def check_config(conf: Config) -> bool:
     numInput = len(conf.data.input)
-            outfile.close()
     numTags  = len(conf.data.tags)
     conf.data.inpaths = conf.data.input
     conf.data.seed        = conf.data.random_seed

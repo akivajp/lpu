@@ -59,6 +59,11 @@ def filterTable(
     #    srcFile = files.open(srcFile, 'rt')
     # files.open の戻り型 (IOBase) は広いため、テキストモードの結果を
     # TextIOBase に cast して狭める
+    if isinstance(srcFile, str) and isinstance(saveFile, str):
+        files.check_not_input(saveFile, [srcFile])
+    # Open the source first, so that a wrong path leaves the output untouched
+    # (先に入力を開く。パスの誤りで既存の出力を空にしないため)
+    reader = progress.view(srcFile, 'processing')
     if isinstance(saveFile, str):
         saveFile = cast(io.TextIOBase, files.open(saveFile, 'wt'))
     #if progress:
@@ -66,7 +71,7 @@ def filterTable(
     #srcFile = progress.view(srcFile, 'processing')
     records: list[Any] = []
     lastSrc = ''
-    for line in progress.view(srcFile, 'processing'):
+    for line in reader:
         rec = RecordClass(line)
         if rec.src != lastSrc:
             lastSrc = rec.src

@@ -21,6 +21,9 @@ def makeGlueRules(srcRuleTable: str | io.TextIOBase,
     setPOSTags = set()
     # files.open の戻り型 (IOBase) は広いため、テキストモードの結果を
     # TextIOBase に cast して狭める
+    if isinstance(srcRuleTable, str) and isinstance(saveRules, str):
+        files.check_not_input(saveRules, [srcRuleTable])
+    opened = isinstance(saveRules, str)
     if isinstance(srcRuleTable, str):
       #srcRuleTable = files.open(srcRuleTable)
       srcRuleTable = cast(io.TextIOBase, files.open(srcRuleTable, 'rt'))
@@ -49,6 +52,10 @@ def makeGlueRules(srcRuleTable: str | io.TextIOBase,
             saveRules.write(f"x0:X @ {tag} ||| x0:X @ {tag} ||| glue=1 unk=1\n")
     #saveRules.write("x0:X x1:X @ X ||| x0:X x1:X @ X ||| glue=1\n")
     saveRules.write("x0:X x1:X @ X ||| x0:X x1:X @ X ||| glue=1 unk=1\n")
+    if opened:
+        # An error at the last flush is ignored without an explicit close
+        # (明示的に閉じないと、最後の書き出しの失敗が無視される)
+        saveRules.close()
 
 def main() -> None:
     parser = argparse.ArgumentParser(

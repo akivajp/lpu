@@ -61,6 +61,7 @@ def calc_trg_factor(table: Any, trg: str, target_number: int | None = None) -> f
     return total
 
 def normalize_table(table_path: str, save_path: str) -> None:
+    files.check_not_input(save_path, [table_path])
     table = Table(table_path, TravatarRecord, trg_key=True)
 
     last_src = ""

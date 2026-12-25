@@ -27,6 +27,8 @@ def convertTravatarExtract(
 ) -> None:
     # files.open は gzip 透過のため typeshed 上の戻り型が広い (IOBase)。
     # テキストモードでの結果は TextIOBase なので cast で狭める
+    if isinstance(srcFile, str) and isinstance(saveFile, str):
+        files.check_not_input(saveFile, [srcFile])
     if isinstance(srcFile, str):
         #srcFile = files.open(srcFile)
         srcFile = cast(io.TextIOBase, files.open(srcFile, 'rt'))

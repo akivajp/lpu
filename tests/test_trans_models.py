@@ -490,3 +490,31 @@ class TestConvertExtract:
         assert savefile.read_text(encoding='utf-8').splitlines() == [
             '"the" "cat" ||| "le" "chat" ||| 10 ||| 0-0 1-1',
         ]
+
+@requires_trans_models
+class TestOutputSafety:
+    '''The input and existing outputs must survive a wrong path
+
+    パスを誤っても、入力や既存の出力の内容が失われないこと。
+    '''
+
+    LINE = '"a" @ X ||| "x" @ X ||| egfp=-0.5 fgep=-0.5 ||| 1 1 1 ||| 0-0\n'
+
+    @pytest.mark.parametrize(('name', 'args'), [
+        ('filter', ['c.c > 0']), ('normalize', []),
+        ('convert_extract', []), ('make_glue_rules', [])])
+    def test_refuses_the_input_as_the_output(self, tmp_path, name, args):
+        table = tmp_path / 'table'
+        table.write_text(self.LINE, encoding='utf-8')
+        with pytest.raises(AssertionError, match='same as input'):
+            _run(f'lpu.smt.trans_models.{name}',
+                 [str(table), str(table), *args], tmp_path)
+        assert table.read_text(encoding='utf-8') == self.LINE
+
+    def test_filter_keeps_the_output_when_the_input_is_missing(self, tmp_path):
+        output = tmp_path / 'output'
+        output.write_text(self.LINE, encoding='utf-8')
+        with pytest.raises(AssertionError):
+            _run('lpu.smt.trans_models.filter',
+                 [str(tmp_path / 'missing'), str(output), 'c.c > 0'], tmp_path)
+        assert output.read_text(encoding='utf-8') == self.LINE

@@ -1272,3 +1272,15 @@ class TestRandomSplitSizes:
         (tmp_path / 'out.a').symlink_to('/dev/full')
         result = self._split(tmp_path, '--tags', 'a', '--split-sizes', '*')
         assert result.returncode != 0
+
+
+class TestRandomSplitInput:
+    def test_refuses_to_overwrite_the_input(self, tmp_path):
+        source = tmp_path / 'train.en'
+        source.write_bytes(b'a\nb\n')
+        result = run_command('lpu.commands.random_split', [
+            '--input', 'train.en', '--suffixes', 'en', '--tags', 'train',
+            'test', '--split-sizes', '1', '1'], cwd=str(tmp_path))
+        assert result.returncode != 0
+        assert b'same as input' in result.stderr
+        assert source.read_bytes() == b'a\nb\n'

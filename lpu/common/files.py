@@ -50,6 +50,8 @@ def concat_into(
     if not isinstance(filenames, list):
         # a single path is accepted as well
         filenames = [filenames]
+    for filename in filenames:
+        check_not_input(target, [filename])
     f_out = open(target, 'wb')
     if progress:
         from lpu.common.progress import view as pview
@@ -253,6 +255,19 @@ def safeMakeDirs(dirpath: str, **options: Any) -> None:
             os.makedirs(dirpath, **options)
         except OSError:
             logger.debug(f'cannot make directory: "{dirpath}"')
+
+def check_not_input(output_path: str, input_paths: Iterable[str]) -> None:
+    '''raise ValueError if the output path is the same file as an input
+
+    Opening the output truncates it, so the input would be lost.
+
+    出力先が入力と同じファイルであれば ValueError を送出する。
+    出力先は開いた時点で空になるため、入力の内容が失われてしまう。
+    '''
+    for input_path in input_paths:
+        if os.path.isfile(output_path) and os.path.isfile(input_path) \
+                and os.path.samefile(output_path, input_path):
+            raise ValueError(f"output file is the same as input file: '{output_path}'")
 
 # The safe_* helpers below share one contract: a missing source is not an
 # error (they report it by returning False / 0), while any other OSError
