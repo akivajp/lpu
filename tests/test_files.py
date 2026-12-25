@@ -492,3 +492,44 @@ class TestQuietMode:
         target = tmp_path / 'target.txt'
         files.concat_into([str(source)], str(target))
         assert target.read_bytes() == b'l1\nl2\n'
+
+
+class TestSafeCopyKeepsTheData:
+    @pytest.mark.parametrize('func', [files.safe_copy, files.safe_link])
+    def test_the_same_path(self, tmp_path, func):
+        path = tmp_path / 'data'
+        path.write_bytes(b'data')
+        assert func(str(path), str(path))
+        assert path.read_bytes() == b'data'
+
+    @pytest.mark.skipif(os.name == 'nt', reason='requires symbolic links')
+    @pytest.mark.parametrize('func', [files.safe_copy, files.safe_link])
+    def test_a_symbolic_link_to_the_destination(self, tmp_path, func):
+        path = tmp_path / 'data'
+        path.write_bytes(b'data')
+        (tmp_path / 'link').symlink_to(path)
+        assert func(str(tmp_path / 'link'), str(path))
+        assert path.read_bytes() == b'data'
+
+    def test_a_failed_copy_keeps_the_destination(self, tmp_path, monkeypatch):
+        def fail(src, dst):
+            raise OSError('No space left on device')
+        monkeypatch.setattr(files.shutil, 'copy2', fail)
+        (tmp_path / 'src').write_bytes(b'new')
+        (tmp_path / 'dst').write_bytes(b'old')
+        with pytest.raises(OSError, match='No space'):
+            files.safe_copy(str(tmp_path / 'src'), str(tmp_path / 'dst'))
+        assert (tmp_path / 'dst').read_bytes() == b'old'
+        assert sorted(os.listdir(tmp_path)) == ['dst', 'src']
+
+    @pytest.mark.skipif(os.name == 'nt', reason='requires symbolic links')
+    def test_the_fallback_link_reaches_a_relative_source(self, tmp_path,
+                                                         monkeypatch):
+        def fail(src, dst):
+            raise OSError('Invalid cross-device link')
+        monkeypatch.setattr(files.os, 'link', fail)
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / 'src').write_bytes(b'data')
+        (tmp_path / 'sub').mkdir()
+        assert files.safe_link('src', 'sub/link')
+        assert (tmp_path / 'sub' / 'link').read_bytes() == b'data'

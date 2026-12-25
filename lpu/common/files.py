@@ -334,7 +334,18 @@ def safe_copy(src: str, dst: str, log: bool = True) -> bool:
     safe_remove(dst, log=False)
     if log:
         logger.debug(f'copying file: "{src}" -> "{dst}"')
-    shutil.copy2(src, dst)
+    # copy2 は既存ファイルを上書きするが、コピー先がシンボリックリンクだと
+    # リンク先を書き換えてしまうため、別名でコピーしてから置き換える。
+    # 先に削除すると、コピーに失敗した場合やコピー元と同じ実体だった場合に
+    # データを失う
+    fd, temp = tempfile.mkstemp(dir=os.path.dirname(dst) or '.')
+    os.close(fd)
+    try:
+        shutil.copy2(src, temp)
+        os.replace(temp, dst)
+    except BaseException:
+        os.remove(temp)
+        raise
     return True
 
 def safe_link(src: str, dst: str, log: bool = True) -> bool:
@@ -360,6 +371,9 @@ def safe_link(src: str, dst: str, log: bool = True) -> bool:
     Returns:
         True if a link was created, False if the source does not exist.
             リンクを作成できたら True、リンク元が存在しなければ False。
+    if os.path.exists(dst) and os.path.samefile(src, dst):
+        # 既に同じ実体を指している。削除するとデータを失いうるため何もしない
+        return True
     """
     if not os.path.exists(src):
         return False
@@ -369,7 +383,9 @@ def safe_link(src: str, dst: str, log: bool = True) -> bool:
     except OSError:
         # ファイルシステムを跨ぐ場合などはハードリンクを作れないため、
         # シンボリックリンクで代替する (これも失敗すれば送出する)
-        os.symlink(src, dst)
+        # 相対パスはリンクの置き場所から解釈されるため、別のディレクトリに
+        # 作る場合は絶対パスにする
+        os.symlink(os.path.abspath(src) if os.path.dirname(dst) else src, dst)
         if log:
             logger.debug(f'made symbolic link: "{src}" -> "{dst}"')
         return True
