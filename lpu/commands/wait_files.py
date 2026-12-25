@@ -29,7 +29,7 @@ def cmd_wait_files(args: list[str]) -> None:
             c.set_debug(False)
         logger.debug(parsed)
         #waitFiles(**vars(parsed))
-        wait_files(parsed.filepaths, parsed.interval, parsed.timeout, parsed.quiet)
+        wait_files(parsed.filepaths, parsed.interval, parsed.timeout, parsed.delay, parsed.quiet)
 
 def main() -> None:
     cmd_wait_files(sys.argv[1:])

@@ -1122,3 +1122,20 @@ class TestExecParallelRecovery:
         result = self._run(tmp_path, f'{option}=-1', self.CAT)
         assert b'should be positive integer' in result.stderr
         assert not (tmp_path / 'output.txt').exists()
+
+
+class TestWaitFilesOptions:
+    def test_delay_and_quiet_are_passed_to_wait_files(self, monkeypatch):
+        from lpu.commands import wait_files
+        from lpu.common import files
+        slept = []
+        monkeypatch.setattr(files.time, 'sleep', slept.append)
+        wait_files.cmd_wait_files(['--delay', '3', __file__])
+        assert slept == [3]
+        slept.clear()
+        wait_files.cmd_wait_files(['--quiet', __file__])
+        assert slept == []
+
+    def test_quiet_prints_nothing(self):
+        result = run_command('lpu.commands.wait_files', ['--quiet', __file__])
+        assert result.stderr == b''
