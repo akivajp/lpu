@@ -11,6 +11,7 @@ from functools import reduce
 from typing import Any
 
 # Local libraries
+from lpu.common import files
 from lpu.common import logging
 from lpu.common import progress
 from lpu.common import text
@@ -73,6 +74,14 @@ def checkLength(lines: list[str], minLength: int, maxLength: int) -> bool:
         if len(words) > maxLength: return False
     return True
 
+def checkRatio(lines: list[str], maxRatio: float) -> bool:
+    '''check that no line has more than maxRatio times the words of another
+
+    語数が他の行の maxRatio 倍を超える行が無いことを確認する。
+    '''
+    lengths = [len(line.split()) for line in lines]
+    return max(lengths) <= min(lengths) * maxRatio
+
 def getDiff(s: str, prefix: str, suffix: str) -> str:
     if len(suffix) == 0:
         return s[len(prefix):None]
@@ -87,6 +96,7 @@ def cleanParallel(**args: Any) -> None:
     outTag = args.get('outTag', '')
     minLength = args.get('min', 1)
     maxLength = args.get('max', 80)
+    maxRatio = args.get('ratio', None)
     out_dir    = args.get('target_directory', './')
 
     if not os.path.isdir(out_dir):
@@ -104,15 +114,23 @@ def cleanParallel(**args: Any) -> None:
             outTag = '.' + outTag
         if commonSuffix:
             outPath = path + outTag
+            if os.path.isabs(path) and out_dir != './':
+                # os.path.join() would discard out_dir for an absolute path
+                # (絶対パスのままだと os.path.join() が out_dir を捨てる)
+                outPath = os.path.basename(path) + outTag
         else:
             diff = getDiff(os.path.basename(path), commonPrefix, commonSuffix)
             logger.info(f"suffix {i+1}: {diff}")
             outPath = commonPrefix + outTag + diff
         outPaths.append(os.path.join(out_dir, outPath))
+    if len(set(outPaths)) != len(outPaths):
+        raise ValueError(f"input files would be saved into the same path: {outPaths}")
+    for path in outPaths:
+        os.makedirs(os.path.dirname(path) or '.', exist_ok=True)
     logger.info("writing cleaned corpora into: {} ...".format(str.join(' ',outPaths)))
     # Read as binary and decode each line strictly as UTF-8.
     # バイナリで読み込み、行ごとに UTF-8 として厳密にデコードする
-    infiles  = [open(path,'rb') for path in srcFilePaths]
+    infiles: list[Any] = [files.open(path,'rb') for path in srcFilePaths]
     outfiles = [open(path, 'w', encoding='utf-8') for path in outPaths]
     infiles[0] = progress.view(infiles[0], header='processing')
     # 対訳の片側だけ行数が多い場合、従来動作どおり短い側で打ち切る
@@ -123,24 +141,35 @@ def cleanParallel(**args: Any) -> None:
                 escape = args.get('escape', False)
                 #lines = list( map(normalize, lines) )
                 lines = [normalize(line, escape=escape) for line in lines]
-            if checkLength(lines, minLength, maxLength):
-                for i, line in enumerate(lines):
-                    outfiles[i].write(line)
-                    outfiles[i].write("\n")
         except Exception as e:
             #sys.stdout.write("\n")
             logger.warning(f"{e} (Line {i})")
+            continue
+        if not checkLength(lines, minLength, maxLength):
+            continue
+        if maxRatio is not None and not checkRatio(lines, maxRatio):
+            continue
+        # Outside of the try block above: a write failure (e.g. a full disk)
+        # must not be taken for a broken line and skipped.
+        # (上の try の外で書く。書き込みの失敗 (ディスクの空き不足など) を
+        #  不正な行とみなして読み飛ばしてはならない)
+        for outfile, line in zip(outfiles, lines, strict=True):
+            outfile.write(line)
+            outfile.write("\n")
+    # Close explicitly, since an error at the last flush is otherwise ignored
+    # (明示的に閉じる。そうしないと最後の書き出しの失敗が無視される)
+    for outfile in outfiles:
+        outfile.close()
 
 def main() -> None:
     DEFAULT_MIN_LENGTH = 1
     DEFAULT_MAX_LENGTH = 80
-    DEFAULT_RATIO = 9.0
     parser = argparse.ArgumentParser(description='Clean parallel corpus by length and normalize Unicode chars')
     parser.add_argument('srcFilePaths', metavar="filepath", nargs="+", type=str, help='path of file to clean')
     parser.add_argument('outTag', metavar="output_tag", type=str, help='tag added in name of file to save')
     parser.add_argument('--min', default=DEFAULT_MIN_LENGTH, type=int, help='minimum #words per line (default: %(default)s)')
     parser.add_argument('--max', default=DEFAULT_MAX_LENGTH, type=int, help='maximum #words per line (default: %(default)s)')
-    parser.add_argument('--ratio', default=DEFAULT_RATIO, type=float, help='upper bound of maximal ratio of #words between each 2 lines (default: %(default)s)')
+    parser.add_argument('--ratio', default=None, type=float, help='upper bound of maximal ratio of #words between each 2 lines (default: no limit)')
     parser.add_argument('--target-directory', '-D', default='./', type=str, help='directory to save the cleaned texts (default: %(default)s)')
     parser.add_argument('--escape', action='store_true', help='escape special characters (default: %(default)s)')
     parser.add_argument('--normalize', action='store_true', help='perform unicode normalization (default: %(default)s)')

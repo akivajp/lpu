@@ -1185,3 +1185,54 @@ class TestProgressPipe:
                             lambda self, pos, view=False: positions.append(pos))
         progress.pipe_view(paths, outfunc=lambda buf: None)
         assert positions[-1] == sum(map(os.path.getsize, paths))
+
+
+class TestCleanParallelOptions:
+    def _write(self, tmp_path, src, trg):
+        (tmp_path / 'c.en').write_bytes(src)
+        (tmp_path / 'c.fr').write_bytes(trg)
+
+    def test_ratio_drops_unbalanced_pairs(self, tmp_path):
+        self._write(tmp_path, b'a b c d\na b\n', b'x\nx\n')
+        for args, expected in [(['--ratio', '2'], b'a b\n'),
+                               ([], b'a b c d\na b\n')]:
+            result = run_command('lpu.commands.clean_parallel',
+                                 [*args, 'c.en', 'c.fr', 'clean'],
+                                 cwd=str(tmp_path))
+            assert result.returncode == 0
+            output = (tmp_path / 'c.clean.en').read_bytes()
+            assert output.replace(b'\r\n', b'\n') == expected
+
+    def test_reads_gzip_files(self, tmp_path):
+        import gzip
+        for name in ['en.gz', 'fr.gz']:
+            with gzip.open(tmp_path / name, 'wb') as fobj:
+                fobj.write(b'a b\n')
+        result = run_command('lpu.commands.clean_parallel',
+                             ['en.gz', 'fr.gz', 'clean'], cwd=str(tmp_path))
+        assert result.returncode == 0
+        assert (tmp_path / 'en.gz.clean').read_bytes().split() == [b'a', b'b']
+
+    @pytest.mark.parametrize('absolute', [True, False])
+    def test_target_directory_with_paths(self, tmp_path, absolute):
+        data = tmp_path / 'data'
+        data.mkdir()
+        paths = []
+        for name in ['en.txt', 'fr.txt']:
+            (data / name).write_bytes(b'a\n')
+            paths.append(str(data / name) if absolute else f'data/{name}')
+        result = run_command('lpu.commands.clean_parallel',
+                             ['-D', 'out', *paths, 'clean'], cwd=str(tmp_path))
+        assert result.returncode == 0, result.stderr.decode('utf-8', 'replace')
+        assert len(list((tmp_path / 'out').rglob('*.clean'))) == 2
+        assert not list(data.glob('*.clean'))
+
+    @pytest.mark.skipif(not os.path.exists('/dev/full'),
+                        reason='requires /dev/full')
+    @pytest.mark.parametrize('lines', [1, 10000])
+    def test_a_write_failure_is_not_ignored(self, tmp_path, lines):
+        self._write(tmp_path, b'a b\n' * lines, b'x y\n' * lines)
+        (tmp_path / 'c.clean.en').symlink_to('/dev/full')
+        result = run_command('lpu.commands.clean_parallel',
+                             ['c.en', 'c.fr', 'clean'], cwd=str(tmp_path))
+        assert result.returncode != 0
