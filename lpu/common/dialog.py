@@ -14,7 +14,14 @@ def get_yes_no_string(default: str | None = None) -> str:
         return "[y/n]"
 
 def get_answer(default: str | None = None) -> bool | None:
-    ans = sys.stdin.readline().strip().lower()
+    line = sys.stdin.readline()
+    if not line and default is None:
+        # End of input: no answer will ever come, so asking again would loop
+        # forever. Take it as a refusal.
+        # (入力の終わり。これ以上回答は来ず、問い直すと無限ループになるため、
+        #  拒否として扱う)
+        return False
+    ans: str | None = line.strip().lower()
     if not ans:
         ans = default
     if ans in ("yes", "y"):

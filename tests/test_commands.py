@@ -1139,3 +1139,18 @@ class TestWaitFilesOptions:
     def test_quiet_prints_nothing(self):
         result = run_command('lpu.commands.wait_files', ['--quiet', __file__])
         assert result.stderr == b''
+
+
+class TestDialogEndOfInput:
+    def test_continue_without_a_default_ends_as_a_refusal(self):
+        # It used to print the question endlessly
+        # (以前は質問を際限なく表示し続けていた)
+        result = run_command('lpu.commands.dialog', ['--continue'],
+                             input_bytes=b'')
+        assert result.returncode == 1
+        assert result.stderr.count(b'Do you want to continue?') == 1
+
+    def test_continue_follows_the_default(self):
+        result = run_command('lpu.commands.dialog', ['--continue', '--yes'],
+                             input_bytes=b'')
+        assert result.returncode == 0
