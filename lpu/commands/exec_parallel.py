@@ -127,7 +127,35 @@ def releasePhase(conf: Config, phase: str) -> None:
     '''
     path = f'{conf.data.tmpdir}/report.{phase}.begin'
     if os.path.exists(path) and getPhaseCharge(conf, phase) == getCurrentWorkerID():
+        failed = f'{conf.data.tmpdir}/report.{phase}.failed'
+        if os.path.exists(failed):
+            remove(failed)
         remove(path)
+
+def reportFailure(conf: Config, phase: str, status: int) -> None:
+    '''leave the exit status of a failed command in the working directory
+
+    The other workers and later runs do not start this command again, so they
+    could not notice the failure otherwise.
+
+    失敗したコマンドの終了コードを作業ディレクトリに残す。
+    ほかのワーカーや後の実行は、このコマンドを実行し直さないため、
+    記録が無いと失敗に気づけない。
+    '''
+    path = f'{conf.data.tmpdir}/report.{phase}.failed'
+    with open(path, 'w', encoding='utf-8') as fobj:
+        fobj.write(str(status))
+
+def countFailures(conf: Config) -> int:
+    '''return the number of chunks whose command failed
+
+    コマンドが失敗した分割の数を返す。
+    '''
+    numChunks = conf.data.numChunks
+    digits = len(str(numChunks))
+    return sum(
+        os.path.exists(f"{conf.data.tmpdir}/report.cmd.{int2str(number, digits)}.failed")
+        for number in range(1, numChunks+1))
 
 def waitPhaseDone(conf: Config, phase: str) -> bool:
     tmpdir = conf.data.tmpdir
@@ -267,6 +295,7 @@ def waitAvailableWorker(
                 conf.data.processed += 1
                 if proc.returncode != 0:
                     logger.warning(f'Command exited with status {proc.returncode}: {phase}')
+                    reportFailure(conf, phase, proc.returncode)
                 reportDone(conf,phase)
                 workers.pop(i)
                 break
@@ -416,10 +445,19 @@ def checkConfig(conf: Config) -> bool:
     return True
 
 def execParallel(conf: Config | dict[str, Any] | None = None,
-                 **others: Any) -> None:
+                 **others: Any) -> bool:
+    '''run the command on every chunk and join the outputs
+
+    Returns False for a wrong configuration, or when the command failed on
+    any chunk. The outputs are joined even in the latter case.
+
+    分割ごとにコマンドを実行し、出力を結合する。
+    設定の誤りか、いずれかの分割でコマンドが失敗したときに False を返す。
+    後者の場合も、出力の結合は行う。
+    '''
     conf = Config(conf, **others)
     if not checkConfig(conf):
-        return
+        return False
     logger.debug(conf)
     #hostproc = conf.data.hostproc = getHostProcID()
     workerID = getCurrentWorkerID()
@@ -428,6 +466,13 @@ def execParallel(conf: Config | dict[str, Any] | None = None,
     splitFile(conf)
     runWorkers(conf)
     concatFiles(conf)
+    failures = countFailures(conf)
+    if failures:
+        logger.error(
+            f"The command failed on {failures} of {conf.data.numChunks} chunks. "
+            f"To run it again, remove the working directory: {conf.data.tmpdir}")
+        return False
+    return True
 
 def cmdExecParallel(args: list[str]) -> None:
     parser = argparse.ArgumentParser(description='Execute command in multiple processes by splitting the target file')
@@ -450,7 +495,8 @@ def cmdExecParallel(args: list[str]) -> None:
     conf.update(vars(parsed))
     logger.debug(conf)
     #execParallel(**vars(parsed))
-    execParallel(conf)
+    if not execParallel(conf):
+        sys.exit(1)
 
 def main() -> None:
     cmdExecParallel(sys.argv[1:])

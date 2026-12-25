@@ -6,6 +6,7 @@ from libcpp cimport bool
 
 # Standard libraries
 import argparse
+import sys
 
 # 3-rd party library
 import numpy as np
@@ -349,6 +350,7 @@ def train_ibm_models(conf, **others):
     #trainer = Model1Trainer(conf, **others)
     trainer = Model2Trainer(conf, **others)
     character_based = conf.get('character_based', False)
+    succeeded = True
     try:
         #with np.errstate(all='raise'):
         #    trainer.train(conf.data.iteration_limit)
@@ -367,6 +369,9 @@ def train_ibm_models(conf, **others):
             #  既存のファイルを空にするだけになる)
             raise
         logger.exception(e)
+        # Save what has been learned so far, but report the failure
+        # (そこまでの学習結果は保存するが、失敗したことは伝える)
+        succeeded = False
     logger.info("----")
     #trainer.model.save_trans_dist(conf.data.save_trans_path, conf.data.threshold, conf.data.nbest)
     trainer.save_trans_dist(conf.data.save_trans_path, conf.data.threshold, conf.data.nbest)
@@ -378,7 +383,7 @@ def train_ibm_models(conf, **others):
     if conf.data.decode_align:
         trainer.model.decode_and_save_align(conf.data.decode_align, trainer.sent_pairs, character_based)
     logger.info("----")
-    return True
+    return succeeded
 
 def score_ibm_model(conf, **others):
     conf = Config(conf)
@@ -446,8 +451,10 @@ def score_ibm_model(conf, **others):
             trainer.model.decode_and_save_align(conf.data.decode_align, sent_pairs, character_based)
     except KeyboardInterrupt as k:
         logger.exception(k)
+        return False
     except Exception as e:
         logger.exception(e)
+        return False
     return True
 
 def create_train_parser():
@@ -491,7 +498,8 @@ def train_model(parser, train_func):
     with logging.using_config(loggers, debug=args.debug, quiet=args.quiet):
         dprint(args)
         dprint(conf)
-        train_func(conf)
+        if not train_func(conf):
+            sys.exit(1)
 
 def score_model(parser, score_func):
     args = parser.parse_args()
@@ -505,7 +513,8 @@ def score_model(parser, score_func):
             c.set_quiet(True)
             c.set_debug(False)
         logger.debug(conf)
-        score_func(conf)
+        if not score_func(conf):
+            sys.exit(1)
 
 def main_train():
     return train_model(create_train_parser(), train_ibm_models)

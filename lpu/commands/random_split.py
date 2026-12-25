@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import random
+import sys
 from typing import Any
 
 # Local libraries
@@ -199,7 +200,10 @@ def main() -> None:
             c.set_quiet(True)
             c.set_debug(False)
         logger.debug(conf)
-        random_split(conf)
+        if not random_split(conf):
+            # The reason has been logged by check_config()
+            # (理由は check_config() が表示済み)
+            sys.exit(1)
 
 if __name__ == '__main__':
     main()

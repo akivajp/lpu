@@ -28,6 +28,11 @@
   `lpu-word-align-train`, and rejected `--decode-align` alone.
 - `lpu-smt-filter` and others rewrote features such as `glue=1` into
   `glue=2.718281828459045`.
+- Some commands exited with 0 after a failure. They exit with 1 now:
+  `lpu-wait-files` on a timeout, `lpu-random-split` for wrong options,
+  `lpu-exec-parallel` for wrong options and when the command failed on any part
+  (the outputs are still joined), `lpu-word-align-score` for any error, and
+  `lpu-word-align-train` for an error during the training.
 - `lpu-wait-files` ignored `--delay` and `--quiet`.
 - `lpu-dialog` printed the question endlessly at the end of the input. That
   counts as a refusal now.

@@ -545,9 +545,12 @@ def wait_files(
     timeout: float = 0,
     delay: float = 0,
     quiet: bool = False,
-) -> None:
+) -> bool:
     if isinstance(filepaths, str):
         filepaths = [filepaths]
+    found = True
     for path in filepaths:
-        wait_file(path, interval, timeout, delay, quiet)
+        if not wait_file(path, interval, timeout, delay, quiet):
+            found = False
+    return found
 

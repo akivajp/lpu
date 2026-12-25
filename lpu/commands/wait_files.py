@@ -29,7 +29,10 @@ def cmd_wait_files(args: list[str]) -> None:
             c.set_debug(False)
         logger.debug(parsed)
         #waitFiles(**vars(parsed))
-        wait_files(parsed.filepaths, parsed.interval, parsed.timeout, parsed.delay, parsed.quiet)
+        if not wait_files(parsed.filepaths, parsed.interval, parsed.timeout, parsed.delay, parsed.quiet):
+            # Timed out for at least one file
+            # (1つ以上のファイルで時間切れになった)
+            sys.exit(1)
 
 def main() -> None:
     cmd_wait_files(sys.argv[1:])

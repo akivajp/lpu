@@ -228,7 +228,7 @@ class TestExecParallel:
             '--threads', '1', '--chunks', '2', '--interval', '0.01',
             'no-such-command-for-lpu',
         ], cwd=str(tmp_path))
-        assert result.returncode == 0
+        assert result.returncode == 1
         assert result.stderr.count(b'Command exited with status') == 2
         assert output.read_text(encoding='utf-8') == ''
 
@@ -260,7 +260,7 @@ class TestExecParallel:
             '--input', str(source), '--output', str(output),
             '--chunks', '0', 'tr a-z A-Z',
         ], cwd=str(tmp_path))
-        assert result.returncode == 0, result.stderr.decode('utf-8', 'replace')
+        assert result.returncode == 1, result.stderr.decode('utf-8', 'replace')
         assert b'should be positive integer' in result.stderr
         assert not output.exists()
 
@@ -534,7 +534,7 @@ class TestRandomSplit:
             '--tags', 'a', 'b',
             '--split-sizes', '1', '1', '--quiet',
         ], cwd=str(tmp_path))
-        assert result.returncode == 0
+        assert result.returncode == 1
         assert not list(tmp_path.glob('a.*'))
 
     def test_star_split_size_takes_the_remainder(self, tmp_path):
@@ -650,7 +650,7 @@ class TestRandomSplit:
         result = run_command('lpu.commands.random_split', [
             *base, '--split-sizes', 'abc', '*', '--random-seed', '1', '--quiet',
         ], cwd=str(tmp_path))
-        assert result.returncode == 0, result.stderr.decode('utf-8', 'replace')
+        assert result.returncode == 1, result.stderr.decode('utf-8', 'replace')
         # nothing is written for a rejected configuration
         # (拒否された設定では何も書き出されない)
         assert not (tmp_path / 'a.en').exists()
@@ -686,7 +686,7 @@ class TestRandomSplit:
                 *base, '--suffixes', 'en', 'fr', '--split-sizes', '1', '1',
                 *extra,
             ], cwd=str(tmp_path))
-            assert result.returncode == 0, (
+            assert result.returncode == 1, (
                 result.stderr.decode('utf-8', 'replace'))
             # nothing is written for a rejected configuration
             # (拒否された設定では何も書き出されない)
@@ -942,7 +942,16 @@ class TestWaitFiles:
         ])
         # The command must terminate rather than wait forever
         # 無限に待たずに終了すること
-        assert result.returncode is not None
+        assert result.returncode == 1
+
+    def test_a_timeout_is_reported_even_if_another_file_exists(self, tmp_path):
+        target = tmp_path / 'exists.txt'
+        target.write_text('x', encoding='utf-8')
+        result = run_command('lpu.commands.wait_files', [
+            '--interval', '0.01', '--timeout', '0.02',
+            str(tmp_path / 'missing.txt'), str(target)])
+        assert result.returncode == 1
+        assert b'file exists' in result.stderr
 
     def test_debug_flag_runs_without_quiet(self, tmp_path):
         target = tmp_path / 'exists.txt'
@@ -1028,7 +1037,8 @@ class TestWordAlign:
         # silently produce nothing
         # --save-scores も --decode-align も無い場合は無言で終わらないこと
         output = (result.stdout + result.stderr).decode('utf-8', 'replace')
-        assert 'necessary' in output or result.returncode != 0
+        assert 'necessary' in output
+        assert result.returncode == 1
 
 
 class TestExecParallelRecovery:
@@ -1055,6 +1065,27 @@ class TestExecParallelRecovery:
         result = self._run(tmp_path, self.CAT)
         assert result.returncode == 0, result.stderr.decode('utf-8', 'replace')
         assert (tmp_path / 'output.txt').read_bytes() == b'a\nb\n'
+
+    def test_a_failed_chunk_changes_the_exit_status(self, tmp_path):
+        # Fails only on the chunk having b (b を含む分割だけで失敗する)
+        script = ('import sys; data = sys.stdin.read(); print(data, end=str());'
+                  'sys.exit(3 if chr(98) in data else 0)')
+        command = f'"{sys.executable}" -c "{script}"'
+        (tmp_path / 'input.txt').write_bytes(b'a\nb\nc\n')
+        result = self._run(tmp_path, '--chunks', '3', command)
+        assert result.returncode == 1
+        assert b'failed on 1 of 3 chunks' in result.stderr
+        # The outputs are still joined (出力の結合は従来どおり行う)
+        assert (tmp_path / 'output.txt').read_bytes().split() == [
+            b'a', b'b', b'c']
+        # The next run skips the chunks, but must not look successful
+        # (次の実行は処理を飛ばすが、成功したように見せない)
+        result = self._run(tmp_path, '--chunks', '3', command)
+        assert result.returncode == 1
+
+    def test_a_wrong_option_is_an_error(self, tmp_path):
+        (tmp_path / 'input.txt').write_bytes(b'a\n')
+        assert self._run(tmp_path, '--chunks', '0', self.CAT).returncode == 1
 
     def test_runs_again_after_an_empty_input(self, tmp_path):
         (tmp_path / 'input.txt').write_bytes(b'')
@@ -1338,6 +1369,15 @@ class TestWordAlignTrain:
         assert result.returncode == 0, result.stderr.decode('utf-8', 'replace')
         assert b'b\tz\t' in (tmp_path / 'trans').read_bytes()
 
+    def test_an_error_after_loading_is_reported(self, tmp_path):
+        (tmp_path / 's').write_bytes(b'')
+        (tmp_path / 't').write_bytes(b'')
+        # Without the alignment file, whose saving would fail as well
+        # (アライメントのファイルは、保存でも失敗するので指定しない)
+        result = run_command('lpu.smt.align.ibm_models', ['s', 't', 'trans'],
+                             cwd=str(tmp_path), entry='main_train')
+        assert result.returncode == 1
+
     def test_a_missing_corpus_keeps_the_existing_outputs(self, tmp_path):
         (tmp_path / 't').write_bytes(b'x\n')
         (tmp_path / 'trans').write_bytes(b'old')
@@ -1353,6 +1393,20 @@ class TestWordAlignScore:
         assert result.returncode == 0, result.stderr.decode('utf-8', 'replace')
         assert b'Traceback' not in result.stderr
         return result
+
+    @pytest.mark.parametrize('args', [
+        ['-s', 'out', 'missing', 't', 'trans'],
+        ['-s', 'out', 's', 't', 'missing'],
+        ['-s', 'out', 's', 't', 'broken'],
+        ['-s', 'missing/out', 's', 't', 'trans']])
+    def test_a_failure_is_reported(self, tmp_path, args):
+        (tmp_path / 's').write_bytes(b'a\n')
+        (tmp_path / 't').write_bytes(b'x\n')
+        (tmp_path / 'trans').write_bytes(b'a\tx\t1.0\t1\n')
+        (tmp_path / 'broken').write_bytes(b'a\tx\tone\t1\n')
+        result = run_command('lpu.smt.align.ibm_models', args,
+                             cwd=str(tmp_path), entry='main_score')
+        assert result.returncode == 1
 
     def test_decode_alone_reads_every_trained_file(self, tmp_path):
         (tmp_path / 's').write_bytes(b'a b\nc d e f\n')

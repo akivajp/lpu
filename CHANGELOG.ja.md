@@ -26,6 +26,11 @@ English version is available in [CHANGELOG.md](CHANGELOG.md).
   無視し、`--decode-align` だけの指定を拒否していました。
 - `lpu-smt-filter` などが、`glue=1` のような素性を `glue=2.718281828459045` に
   書き換えていました。
+- 失敗しても終了コード 0 で終わるコマンドがありました。次の場合に 1 で終わる
+  ようにしました。`lpu-wait-files` の時間切れ、`lpu-random-split` の指定の誤り、
+  `lpu-exec-parallel` の指定の誤りと、いずれかの部分でコマンドが失敗したとき
+  (出力の結合は従来どおり行います)、`lpu-word-align-score` のエラー全般、
+  `lpu-word-align-train` の学習中のエラー。
 - `lpu-wait-files` の `--delay` と `--quiet` が効いていませんでした。
 - `lpu-dialog` が、入力の終わりで質問を際限なく出力していました。拒否として
   扱います。

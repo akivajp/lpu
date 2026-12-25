@@ -309,7 +309,8 @@ $ lpu-exec-parallel [-h] [--input filepath] [--output filepath] \
 
 Execute a command in multiple processes by splitting the target file. The
 command reads its share of the input from stdin and writes its result to
-stdout. A warning is logged when it exits with a non-zero status.
+stdout. When it exits with a non-zero status, a warning is logged, the outputs
+are still joined, and `lpu-exec-parallel` itself exits with 1.
 
 The working directory (`./tmp-<output file name>` by default) is kept, and
 running again with the same one skips the parts already processed. Remove it
@@ -352,7 +353,8 @@ $ lpu-wait-files [-h] [--quiet] [--debug] [--delay seconds] \
     [--interval seconds] [--timeout seconds] filepath [filepath ...]
 ```
 
-Wait until the files are found.
+Wait until the files are found. The exit status is 1 when the wait for any of
+them timed out.
 
 ### Word alignment commands
 
