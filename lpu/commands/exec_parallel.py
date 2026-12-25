@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import io
+import json
 import math
 import multiprocessing
 import os
@@ -46,8 +47,8 @@ def report(filepath: str, message: str) -> bool:
         return True
 
 # files.FileType は type[io.IOBase] の変数エイリアスであり型注釈には
-# 使えないため、実利用時の型 (open() が返すテキストファイルオブジェクト) を使う
-def remove(f: str | io.TextIOWrapper) -> None:
+# 使えないため、実利用時の型 (open() が返すファイルオブジェクト) を使う
+def remove(f: str | io.TextIOWrapper | io.BufferedRandom) -> None:
     if type(f) == str:
         logger.info(f'Removing file: {f}')
         os.remove(f)
@@ -101,7 +102,11 @@ def reportInit(conf: Config, phase: str) -> bool:
     if not report(path, getCurrentWorkerID()):
         return False
     logger.info(f'Waiting {conf.data.interval} second to confirm the responsible process of the phase')
-    time.sleep(conf.data.interval)
+    try:
+        time.sleep(conf.data.interval)
+    except BaseException:
+        releasePhase(conf, phase)
+        raise
     return checkPhaseCharge(conf, phase)
 
 def reportDone(conf: Config, phase: str) -> bool:
@@ -110,6 +115,20 @@ def reportDone(conf: Config, phase: str) -> bool:
     #return report('%(tmpdir)s/__DONE__.%(stage)s.%(basename)s'%locals(), conf.data.hostproc)
     return report('{tmpdir}/report.{phase}.done'.format(**locals()), getCurrentWorkerID())
 
+def releasePhase(conf: Config, phase: str) -> None:
+    '''withdraw the begin report of a phase that this process could not finish
+
+    A begin report without a done report makes every later run wait for a
+    worker that no longer exists.
+
+    このプロセスが完了できなかったフェーズの開始報告を取り下げる。
+    完了報告の無い開始報告が残ると、以後の実行は、もう存在しない
+    ワーカーを待ち続けてしまう。
+    '''
+    path = f'{conf.data.tmpdir}/report.{phase}.begin'
+    if os.path.exists(path) and getPhaseCharge(conf, phase) == getCurrentWorkerID():
+        remove(path)
+
 def waitPhaseDone(conf: Config, phase: str) -> bool:
     tmpdir = conf.data.tmpdir
     #basename = conf.data.basename
@@ -117,20 +136,23 @@ def waitPhaseDone(conf: Config, phase: str) -> bool:
     #return wait_file('%(tmpdir)s/report.%(phase)s.done' % locals())
     return files.wait_file('{tmpdir}/report.{phase}.done'.format(**locals()))
 
-def getInBuffer(conf: Config) -> io.TextIOWrapper:
+def getInBuffer(conf: Config) -> io.BufferedRandom:
     #bufname = '%s/__BUFFER__%s' % (tmpdir,hostproc)
     #bufname = '%(tmpdir)s/__BUFFER__%(hostproc)s' % conf
     # Config は ** 展開 (keys()) を持たないため、直接参照する
     bufname = f"{conf['tmpdir']}/tmp.buffer"
     #progCounter = progress.ProgressCounter(1, "buffering", force=True)
-    with open(conf.data.inPath, encoding='utf-8') as inFile:
-        inbuf = open(bufname, 'w+', encoding='utf-8')
+    # The lines are handled as bytes, since the command must receive exactly
+    # what the input has, whatever its encoding and line endings are.
+    # (コマンドには入力をそのまま渡すべきなので、文字コードや改行コードに
+    #  依存しないよう、行はバイト列のまま扱う)
+    with open(conf.data.inPath, 'rb') as inFile:
+        inbuf = open(bufname, 'w+b')
         logger.info(f"Buffering into file: \"{inbuf.name}\"")
         lineCount = 0
-        with progress.view(inFile, 'buffering') as p:
-            for line in p:
-                lineCount += 1
-                inbuf.write(line)
+        for line in progress.FileReader(inFile, 'buffering').read_byte_lines():
+            lineCount += 1
+            inbuf.write(line)
     conf.data.lineCount = lineCount
     #progCounter.flush()
     logger.info(f"Lines: {lineCount}")
@@ -153,9 +175,28 @@ def splitFile(conf: Config) -> bool | None:
         waitPhaseDone(conf, 'split')
         logger.debug(conf)
         logger.info(f"Updating the configuration with: {configFile}")
-        conf.load_json(open(configFile).read(), False)
+        with open(configFile, encoding='utf-8') as fobj:
+            strConfig = fobj.read()
+        conf.load_json(strConfig, False)
+        # The actual number of chunks can be smaller than --chunks, so the
+        # saved one takes priority.
+        # (実際の分割数は --chunks より少ないことがあるため、保存された値を
+        #  優先する)
+        conf.data.numChunks = json.loads(strConfig)['numChunks']
         logger.debug(conf)
         return True
+    try:
+        return splitIntoChunks(conf, configFile)
+    except BaseException:
+        releasePhase(conf, 'split')
+        raise
+
+def saveConfig(conf: Config, configFile: str) -> None:
+    logger.info(f'Saving configuration into: {configFile}')
+    with open(configFile, 'w', encoding='utf-8') as fobj:
+        fobj.write(conf.to_json(indent=4))
+
+def splitIntoChunks(conf: Config, configFile: str) -> bool | None:
     #threads = conf.require('threads')
     splitSize = conf.get('splitSize', None)
     numChunks = conf.get('numChunks', conf.data.threads)
@@ -166,6 +207,8 @@ def splitFile(conf: Config) -> bool | None:
         # runWorkers / concatFiles が参照するため、分割が無いことを記録する
         conf.data.numChunks = 0
         remove(inbuf)
+        saveConfig(conf, configFile)
+        reportDone(conf, 'split')
         return None
     #prefix = getPrefix(conf)
     #strSplitPrefix = conf.data.tmpdir + "/split"
@@ -185,9 +228,9 @@ def splitFile(conf: Config) -> bool | None:
     with inbuf:
         for fileNumber in range(1, numChunks+1):
             path = "{}.{}.in".format(prefix, int2str(fileNumber,digits,'0'))
-            with open(path,'w') as outFile:
+            with open(path,'wb') as outFile:
                 for _ in range(0, splitSize):
-                    line = progInbuf.readline()
+                    line = progInbuf.read_byte_line()
                     #line = inbuf.readline()
                     if line:
                         outFile.write(line)
@@ -197,9 +240,7 @@ def splitFile(conf: Config) -> bool | None:
     #progCounter.flush()
     logger.info('Finished to split')
     remove(inbuf)
-    logger.info(f'Saving configuration into: {configFile}')
-    with open(configFile, 'w') as fobj:
-        fobj.write(conf.to_json(indent=4))
+    saveConfig(conf, configFile)
     reportDone(conf, 'split')
     return True
 
@@ -246,9 +287,26 @@ def runWorkers(conf: Config) -> None:
     prefix = getSplitPrefix(conf)
     #digits = getFileNumberDigits(conf)
     numChunks = conf.data.numChunks
-    digits = conf.data.digits = len(str(numChunks))
+    conf.data.digits = len(str(numChunks))
     #threads = min(conf.data.threads,numCPUs)
     workers: list[list[Any]] = []
+    try:
+        startWorkers(conf, prefix, workers)
+        waitAvailableWorker(conf, workers, flush=True)
+    except BaseException:
+        # Interrupted: the unfinished chunks must be processed again by the
+        # next run instead of being skipped with a partial output.
+        # (中断された場合、未完了の部分は次の実行で処理し直す必要がある。
+        #  途中までの出力のまま飛ばされてはならない)
+        for proc, phase in workers:
+            proc.terminate()
+            proc.wait()
+            releasePhase(conf, phase)
+        raise
+
+def startWorkers(conf: Config, prefix: str, workers: list[list[Any]]) -> None:
+    numChunks = conf.data.numChunks
+    digits = conf.data.digits
     conf.data.processed = 0
     for fileNumber in range(1, numChunks+1):
         strFileNumber = int2str(fileNumber, digits, '0')
@@ -268,14 +326,17 @@ def runWorkers(conf: Config) -> None:
         # (シェルの "cat 入力 | コマンド > 出力" ではなく、ここで入出力を
         #  つなぐ。cat の無い環境 (Windows など) では出力ファイルが作られず、
         #  concatFiles() が永久に待ち続けていた)
-        with open(inPath, 'rb') as chunkIn, open(outPath, 'wb') as chunkOut:
-            proc = subprocess.Popen(conf.data.command, shell=True, stdin=chunkIn, stdout=chunkOut)
+        try:
+            with open(inPath, 'rb') as chunkIn, open(outPath, 'wb') as chunkOut:
+                proc = subprocess.Popen(conf.data.command, shell=True, stdin=chunkIn, stdout=chunkOut)
+        except BaseException:
+            releasePhase(conf, strPhase)
+            raise
         workers.append([proc,strPhase])
         logger.info(f'Executing: {conf.data.command} < "{inPath}" > "{outPath}"')
         #logging.debug(p)
         #reportInit(conf, 'cmd.%s' % strFileNumber)
         fileNumber += 1
-    waitAvailableWorker(conf, workers, flush=True)
 
 # reportInit が False のとき return True、正常終了時は値を返さないため
 def concatFiles(conf: Config) -> bool | None:
@@ -284,6 +345,14 @@ def concatFiles(conf: Config) -> bool | None:
         chargeID = getPhaseCharge(conf, 'concat')
         logger.info(f"Finalizing (concatenation) process is running: {chargeID}")
         return True
+    try:
+        concatChunks(conf)
+    except BaseException:
+        releasePhase(conf, 'concat')
+        raise
+    return None
+
+def concatChunks(conf: Config) -> None:
     prefix = getSplitPrefix(conf)
     numChunks = conf.data.numChunks
     lineCount = conf.data.lineCount
@@ -295,22 +364,23 @@ def concatFiles(conf: Config) -> bool | None:
     progCounter = progress.SpeedCounter(header="concat", max_count=lineCount)
     for fileNumber in range(1, numChunks+1):
         strFileNumber = int2str(fileNumber, digits, '0')
-        inPath = f"{prefix}.{strFileNumber}.out"
-        #wait_file(inPath)
-        files.wait_file(inPath)
+        # The output file exists as soon as the command starts, so wait for
+        # the report of its end; another worker may still be writing.
+        # (出力ファイルはコマンドの開始時点で作られるため、完了報告の方を
+        #  待つ。ほかのワーカーがまだ書き込んでいることがある)
+        waitPhaseDone(conf, f'cmd.{strFileNumber}')
         conf.data.processed += 1
     logger.info(f'Concatenating: "{prefix}.*" -> "{outPath}"')
-    with open(outPath, 'w') as outFile:
+    with open(outPath, 'wb') as outFile:
         for fileNumber in range(1, numChunks+1):
             strFileNumber = int2str(fileNumber, digits, '0')
             inPath = f"{prefix}.{strFileNumber}.out"
-            with open(inPath) as inFile:
+            with open(inPath, 'rb') as inFile:
                 for line in inFile:
                     outFile.write(line)
                     progCounter.add(1, view=True)
     progCounter.reset()
     reportDone(conf, 'concat')
-    return None
 
 def checkConfig(conf: Config) -> bool:
     conf.setdefault('inPath',  '/dev/stdin')
@@ -328,6 +398,11 @@ def checkConfig(conf: Config) -> bool:
             strMessage = strTemplate % (conf.data.numChunks)
             logger.error(strMessage)
             # 続行すると分割サイズの計算で ZeroDivisionError になるため中断する
+            return False
+    for key, option in [('splitSize', '--splitsize'), ('threads', '--threads')]:
+        value = conf.get(key, None)
+        if value is not None and value <= 0:
+            logger.error(f"{option} should be positive integer: {value}")
             return False
     #conf.setdefault('basename', os.path.basename(conf.data.inPath))
     conf.setdefault('basename', os.path.basename(conf.data.outPath))

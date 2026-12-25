@@ -1027,3 +1027,98 @@ class TestWordAlign:
         # --save-scores も --decode-align も無い場合は無言で終わらないこと
         output = (result.stdout + result.stderr).decode('utf-8', 'replace')
         assert 'necessary' in output or result.returncode != 0
+
+
+class TestExecParallelRecovery:
+    '''Reruns in the same working directory, and data other than UTF-8 text
+
+    同じ作業ディレクトリでの再実行と、UTF-8 テキスト以外の入力。
+    '''
+
+    def _run(self, tmp_path, *args):
+        return run_command('lpu.commands.exec_parallel', [
+            '--input', 'input.txt', '--output', 'output.txt',
+            '--interval', '0.01', *args], cwd=str(tmp_path))
+
+    # Print stdin unchanged, on every platform
+    # (標準入力をそのまま出力する。どのプラットフォームでも動く)
+    CAT = (f'"{sys.executable}" -c "import sys;'
+           'sys.stdout.buffer.write(sys.stdin.buffer.read())"')
+
+    def test_runs_again_after_a_failure(self, tmp_path):
+        assert self._run(tmp_path, self.CAT).returncode != 0
+        (tmp_path / 'input.txt').write_bytes(b'a\nb\n')
+        # It used to wait forever for the failed run
+        # (以前は、失敗した実行を永久に待っていた)
+        result = self._run(tmp_path, self.CAT)
+        assert result.returncode == 0, result.stderr.decode('utf-8', 'replace')
+        assert (tmp_path / 'output.txt').read_bytes() == b'a\nb\n'
+
+    def test_runs_again_after_an_empty_input(self, tmp_path):
+        (tmp_path / 'input.txt').write_bytes(b'')
+        for _ in range(2):
+            assert self._run(tmp_path, self.CAT).returncode == 0
+
+    @pytest.mark.skipif(os.name == 'nt', reason='requires POSIX signals')
+    def test_processes_an_interrupted_chunk_again(self, tmp_path):
+        import signal
+        import time
+        (tmp_path / 'input.txt').write_bytes(b'a\nb\n')
+        args = ['--input', 'input.txt', '--output', 'output.txt',
+                '--interval', '0.01', '--threads', '1', '--chunks', '1']
+        code = ('import sys; from lpu.commands.exec_parallel import main;'
+                'main()')
+        proc = subprocess.Popen(
+            [sys.executable, '-c', code, *args, 'echo partial; sleep 30'],
+            cwd=str(tmp_path), stderr=subprocess.DEVNULL)
+        out = tmp_path / 'tmp-output.txt' / 'split.1.out'
+        limit = time.time() + 20
+        while not (out.exists() and out.read_bytes()) and time.time() < limit:
+            time.sleep(0.05)
+        proc.send_signal(signal.SIGINT)
+        assert proc.wait(timeout=20) != 0
+        result = self._run(tmp_path, '--threads', '1', '--chunks', '1', self.CAT)
+        assert result.returncode == 0, result.stderr.decode('utf-8', 'replace')
+        assert (tmp_path / 'output.txt').read_bytes() == b'a\nb\n'
+
+    def test_waits_for_the_end_of_the_chunk_of_another_worker(self, tmp_path):
+        import threading
+        workdir = tmp_path / 'tmp-output.txt'
+        workdir.mkdir()
+        (tmp_path / 'input.txt').write_bytes(b'ignored\n')
+        # Another worker has started to write the chunk but not finished
+        # (ほかのワーカーが書き込みを始めたが、まだ終わっていない)
+        (workdir / 'report.cmd.1.begin').write_text('other:1', encoding='utf-8')
+        (workdir / 'split.1.out').write_bytes(b'one\n')
+
+        def finish():
+            (workdir / 'split.1.out').write_bytes(b'one\ntwo\n')
+            (workdir / 'report.cmd.1.done').write_text('other:1',
+                                                       encoding='utf-8')
+        timer = threading.Timer(2, finish)
+        timer.start()
+        result = self._run(tmp_path, '--chunks', '1', self.CAT)
+        timer.join()
+        assert result.returncode == 0, result.stderr.decode('utf-8', 'replace')
+        assert (tmp_path / 'output.txt').read_bytes() == b'one\ntwo\n'
+
+    def test_uses_the_actual_number_of_chunks(self, tmp_path):
+        (tmp_path / 'input.txt').write_bytes(b'a\nb\n')
+        for _ in range(2):
+            result = self._run(tmp_path, '--chunks', '12', self.CAT)
+            assert result.returncode == 0, (
+                result.stderr.decode('utf-8', 'replace'))
+
+    def test_passes_the_bytes_through(self, tmp_path):
+        data = b'a\r\n\xff\xfe\nb\rc\nlast'
+        (tmp_path / 'input.txt').write_bytes(data)
+        result = self._run(tmp_path, '--chunks', '3', self.CAT)
+        assert result.returncode == 0, result.stderr.decode('utf-8', 'replace')
+        assert (tmp_path / 'output.txt').read_bytes() == data
+
+    @pytest.mark.parametrize('option', ['--splitsize', '--threads'])
+    def test_rejects_non_positive_numbers(self, tmp_path, option):
+        (tmp_path / 'input.txt').write_bytes(b'a\nb\n')
+        result = self._run(tmp_path, f'{option}=-1', self.CAT)
+        assert b'should be positive integer' in result.stderr
+        assert not (tmp_path / 'output.txt').exists()
