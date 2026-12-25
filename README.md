@@ -284,12 +284,16 @@ Get absolute paths of given files or directories.
 ```shell
 $ lpu-clean-parallel [-h] [--min min_length] [--max max_length] \
     [--ratio ratio] [--target-directory directory_path] [--escape] \
-    [--normalize] filepath [filepath ...] output_tag
+    [--normalize] [--keep-invalid] filepath [filepath ...] output_tag
 ```
 
 Filter a parallel corpus by length and length ratio, keeping the lines of
 every side aligned. The ratio is checked only when `--ratio` is given.
 `--escape` takes effect together with `--normalize`.
+
+Lines with invalid UTF-8 are dropped from every side, with a warning. With
+`--keep-invalid` they are kept, with the invalid bytes written as text such as
+`\xff`.
 
 ### lpu-dialog
 
