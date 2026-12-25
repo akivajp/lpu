@@ -27,7 +27,7 @@ def get_valid_indices(conf: Config) -> list[int]:
         try:
             lines = map(text.to_unicode, raw_lines)
             if conf.data.ignore_empty:
-                if all(line.rstrip("\n") for line in lines):
+                if all(line.rstrip("\r\n") for line in lines):
                         indices.append(i)
             else:
                 indices.append(i)
@@ -70,12 +70,18 @@ def random_split(conf: Config | dict[str, Any], **others: Any) -> bool:
             size = float(size)
             if size < 1:
                 size = int(len(indices) * size)
+            # a non-positive size, warned by check_config(), takes no line
+            # (正でないサイズは check_config() が警告済み。0 行として扱う)
+            size = max(size, 0)
             split_sizes[i] = size
             total_size += size
     start = 0
     for size in split_sizes:
         if size == '*':
-            size = int( float(len(indices) - total_size) / total_factor )
+            # Never negative: that would move the start backwards and put the
+            # same lines into several splits.
+            # (負にしない。開始位置が戻り、同じ行が複数の分割に入ってしまう)
+            size = max(0, int( float(len(indices) - total_size) / total_factor ))
         else:
             size = int(size)
         split_indices.append( set(indices[start:start+size]) )
@@ -104,6 +110,10 @@ def random_split(conf: Config | dict[str, Any], **others: Any) -> bool:
         for file_index, tag in enumerate(tags):
             outpath = f"{tag}.{conf.data.ids}"
             if prefix:
+        # An error at the last flush is ignored without an explicit close
+        # (明示的に閉じないと、最後の書き出しの失敗が無視される)
+        for outfile in outfiles:
+            outfile.close()
                 outpath = prefix + outpath
             genIDs = iter(sorted(split_indices[file_index]))
             if progress:
@@ -116,6 +126,7 @@ def random_split(conf: Config | dict[str, Any], **others: Any) -> bool:
 
 def check_config(conf: Config) -> bool:
     numInput = len(conf.data.input)
+            outfile.close()
     numTags  = len(conf.data.tags)
     conf.data.inpaths = conf.data.input
     conf.data.seed        = conf.data.random_seed

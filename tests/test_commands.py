@@ -1236,3 +1236,39 @@ class TestCleanParallelOptions:
         result = run_command('lpu.commands.clean_parallel',
                              ['c.en', 'c.fr', 'clean'], cwd=str(tmp_path))
         assert result.returncode != 0
+
+
+class TestRandomSplitSizes:
+    def _split(self, tmp_path, *args):
+        return run_command('lpu.commands.random_split', [
+            '--input', 'c.en', '--prefixes', 'out.', '--random-seed', '1',
+            '--quiet', *args], cwd=str(tmp_path))
+
+    @pytest.mark.parametrize('sizes', [
+        ['8', '*', '8'], ['*', '8', '8'], ['-3', '8', '*']])
+    def test_no_line_goes_into_two_splits(self, tmp_path, sizes):
+        (tmp_path / 'c.en').write_bytes(
+            b''.join(b'%d\n' % i for i in range(10)))
+        random_split.random_split({
+            'input': [str(tmp_path / 'c.en')],
+            'prefixes': [str(tmp_path / 'out.')], 'suffixes': [],
+            'tags': ['a', 'b', 'c'], 'split_sizes': list(sizes),
+            'random_seed': 1, 'ignore_empty': False, 'ids': 0})
+        lines = []
+        for tag in 'abc':
+            lines += (tmp_path / f'out.{tag}').read_bytes().split()
+        assert len(lines) == len(set(lines)) == 10
+
+    def test_ignores_empty_crlf_lines(self, tmp_path):
+        (tmp_path / 'c.en').write_bytes(b'a\r\n\r\nb\r\n')
+        self._split(tmp_path, '--tags', 'a', '--split-sizes', '*',
+                    '--ignore-empty')
+        assert (tmp_path / 'out.a').read_bytes() == b'a\r\nb\r\n'
+
+    @pytest.mark.skipif(not os.path.exists('/dev/full'),
+                        reason='requires /dev/full')
+    def test_a_write_failure_is_not_ignored(self, tmp_path):
+        (tmp_path / 'c.en').write_bytes(b'a\nb\n')
+        (tmp_path / 'out.a').symlink_to('/dev/full')
+        result = self._split(tmp_path, '--tags', 'a', '--split-sizes', '*')
+        assert result.returncode != 0
