@@ -20,7 +20,9 @@
 - `lpu-exec-parallel` waited forever when run again after a wrong input path,
   an empty input or an interruption, and joined unfinished outputs when several
   workers shared a directory. It passes the bytes of the input unchanged now,
-  whatever their encoding and line endings are.
+  whatever their encoding and line endings are. It still waits forever on a
+  working directory left by a killed process or by an interrupted 0.6.3: remove
+  the directory before running it again.
 - `lpu-clean-parallel` ignored `--ratio`, exited with 0 on a full disk with the
   sides no longer aligned, ignored `-D` for absolute paths, and dropped every
   line of a gzip file. `--ratio` has no default: the documented 9.0 was never
