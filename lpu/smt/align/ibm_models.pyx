@@ -91,7 +91,11 @@ cdef class Vocab:
         logger.info("loading files: %s %s" % (src_path,trg_path))
         self.src.append(NULL_SYMBOL)
         src_file = progress.FileReader(src_path, 'loading')
-        trg_file = files.open(trg_path)
+        # Read as bytes like FileReader does. The text mode also breaks lines
+        # at a bare CR, which shifted the pairs, and does not suit gzip files.
+        # (FileReader と同じくバイトで読む。テキストモードは単独の CR でも
+        #  改行するため対応がずれ、gzip ファイルも扱えない)
+        trg_file = files.open(trg_path, 'rb')
         sent_pairs = []
         for src_line, trg_line in zip(src_file, trg_file):
             if character_based:
@@ -115,7 +119,7 @@ cdef class Vocab:
             trg_ids = [self.trg.str2id(word) for word in trg_words]
             sent_pairs.append( (src_ids, trg_ids) )
             self.max_len_src = max(self.max_len_src, len(src_ids))
-            self.max_len_trg = max(self.max_len_src, len(trg_ids))
+            self.max_len_trg = max(self.max_len_trg, len(trg_ids))
         return sent_pairs
 
 cdef class Model:
@@ -352,8 +356,16 @@ def train_ibm_models(conf, **others):
     except KeyboardInterrupt as k:
         logger.warning('interuppted by keyboard')
         logger.info("forcing to dump alignments and scores")
+        if trainer.sent_pairs is None:
+            return False
     except Exception as e:
         logger.exception(e)
+        if trainer.sent_pairs is None:
+            # The corpus was not loaded, so there is nothing to save. Opening
+            # the outputs would only empty the existing files.
+            # (コーパスを読めておらず、保存するものが無い。出力を開くと
+            #  既存のファイルを空にするだけになる)
+            raise
     logger.info("----")
     #trainer.model.save_trans_dist(conf.data.save_trans_path, conf.data.threshold, conf.data.nbest)
     trainer.save_trans_dist(conf.data.save_trans_path, conf.data.threshold, conf.data.nbest)

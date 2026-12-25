@@ -1284,3 +1284,35 @@ class TestRandomSplitInput:
         assert result.returncode != 0
         assert b'same as input' in result.stderr
         assert source.read_bytes() == b'a\nb\n'
+
+
+@requires_smt
+class TestWordAlignTrain:
+    def _train(self, tmp_path, src, trg, *args):
+        return run_command('lpu.smt.align.ibm_models', [
+            *args, src, trg, 'trans', 'align'], cwd=str(tmp_path),
+            entry='main_train')
+
+    def test_a_long_target_sentence_in_the_middle(self, tmp_path):
+        (tmp_path / 's').write_bytes(b'a b\na c\nd b\n')
+        (tmp_path / 't').write_bytes(b'x y\nx z z z z z\nw y\n')
+        result = self._train(tmp_path, 's', 't', '--decode-align', 'decoded')
+        assert result.returncode == 0, result.stderr.decode('utf-8', 'replace')
+        assert b'Traceback' not in result.stderr
+        decoded = (tmp_path / 'decoded').read_text(encoding='utf-8')
+        assert [len(line.split()) for line in decoded.splitlines()] == [2, 6, 2]
+
+    def test_gzip_and_a_bare_cr_on_the_target_side(self, tmp_path):
+        import gzip
+        (tmp_path / 's').write_bytes(b'a\nb\n')
+        with gzip.open(tmp_path / 't.gz', 'wb') as fobj:
+            fobj.write(b'x\ry\nz\n')
+        result = self._train(tmp_path, 's', 't.gz')
+        assert result.returncode == 0, result.stderr.decode('utf-8', 'replace')
+        assert b'b\tz\t' in (tmp_path / 'trans').read_bytes()
+
+    def test_a_missing_corpus_keeps_the_existing_outputs(self, tmp_path):
+        (tmp_path / 't').write_bytes(b'x\n')
+        (tmp_path / 'trans').write_bytes(b'old')
+        assert self._train(tmp_path, 'missing', 't').returncode != 0
+        assert (tmp_path / 'trans').read_bytes() == b'old'
