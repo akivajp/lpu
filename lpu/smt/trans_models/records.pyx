@@ -243,7 +243,7 @@ def getRevAlignSet(aligns):
 #      revAlignList.append( "%d-%d" % (t, s) )
       revAlignSet.add( "%d-%d" % (t, s) )
 #    return sorted(revAlignList)
-    return sorted(revAlignSet)
+    return revAlignSet
 
 
 def getMosesFeatures(field):
@@ -515,7 +515,11 @@ def getTravatarFeatures(field):
     val = getNumber(val)
 #    if key in ['egfl', 'egfp', 'fgel', 'fgep']:
 #    if key[-1] not in ['p', 'w']:
-    if len(key) >= 4 :
+    # The same condition as getStrTravatarFeatures(), or other features such
+    # as "glue=1" would come back as "glue=2.718..."
+    # (getStrTravatarFeatures() と同じ条件にする。そうしないと "glue=1" などの
+    #  ほかの素性が "glue=2.718..." になって書き出される)
+    if key.find('egf') >= 0 or key.find('fge') >= 0:
       val = math.e ** val
     features[key] = val
   return features

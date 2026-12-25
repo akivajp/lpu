@@ -518,3 +518,20 @@ class TestOutputSafety:
             _run('lpu.smt.trans_models.filter',
                  [str(tmp_path / 'missing'), str(output), 'c.c > 0'], tmp_path)
         assert output.read_text(encoding='utf-8') == self.LINE
+
+
+@requires_trans_models
+class TestRecordRoundTrip:
+    def test_only_the_probabilities_are_logarithms(self):
+        from lpu.smt.trans_models.records import TravatarRecord
+        line = ('"a" @ X ||| "x" @ X ||| 0egfl=-0.2 egfp=-0.5 glue=1 '
+                'lfreq=2 w=3 ||| 1.0 1.0 1.0 ||| 0-0')
+        assert TravatarRecord(line).to_str() == line
+
+    def test_reversed_records(self):
+        from lpu.smt.trans_models.records import MosesRecord, TravatarRecord
+        rec = TravatarRecord('"a" @ X ||| "x" "y" @ X ||| egfp=-0.5 fgep=-0.7 '
+                             '||| 1 2 3 ||| 0-1').getReversed()
+        assert (rec.src, rec.aligns) == ('"x" "y" @ X', {'1-0'})
+        rec = MosesRecord('a ||| x y ||| 0.1 0.2 0.3 0.4 ||| 0-1 ||| 3 2 1')
+        assert rec.getReversed().aligns == {'1-0'}
