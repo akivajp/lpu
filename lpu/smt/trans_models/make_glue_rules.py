@@ -64,7 +64,7 @@ def main() -> None:
     parser.add_argument('srcRuleTable',  help='file path to load rule-table')
     parser.add_argument('saveRules', help='file path to save glue rules')
     parser.add_argument('--progress', '-p', action='store_true',
-                        help='show progress bar (pv command should be installed)')
+                        help='show progress bar')
     args = vars(parser.parse_args())
     makeGlueRules(**args)
 

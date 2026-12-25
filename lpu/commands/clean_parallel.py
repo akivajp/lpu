@@ -171,7 +171,7 @@ def main() -> None:
     parser.add_argument('--max', default=DEFAULT_MAX_LENGTH, type=int, help='maximum #words per line (default: %(default)s)')
     parser.add_argument('--ratio', default=None, type=float, help='upper bound of maximal ratio of #words between each 2 lines (default: no limit)')
     parser.add_argument('--target-directory', '-D', default='./', type=str, help='directory to save the cleaned texts (default: %(default)s)')
-    parser.add_argument('--escape', action='store_true', help='escape special characters (default: %(default)s)')
+    parser.add_argument('--escape', action='store_true', help='escape special characters, together with --normalize (default: %(default)s)')
     parser.add_argument('--normalize', action='store_true', help='perform unicode normalization (default: %(default)s)')
     #parsed = parser.parse_args(args)
     parsed = parser.parse_args()

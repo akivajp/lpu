@@ -123,7 +123,7 @@ example:
     parser.add_argument('--nbest', '-n', type=int, default=0,
                         help='target variation limit for one source')
     parser.add_argument('--progress', '-p', action='store_true',
-                        help='show progress bar (pv command should be installed)')
+                        help='show progress bar')
     args = vars(parser.parse_args())
     filterTravatarTable(**args)
 

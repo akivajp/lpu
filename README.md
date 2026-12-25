@@ -288,7 +288,8 @@ $ lpu-clean-parallel [-h] [--min min_length] [--max max_length] \
 ```
 
 Filter a parallel corpus by length and length ratio, keeping the lines of
-every side aligned.
+every side aligned. The ratio is checked only when `--ratio` is given.
+`--escape` takes effect together with `--normalize`.
 
 ### lpu-dialog
 
@@ -312,7 +313,7 @@ stdout. A warning is logged when it exits with a non-zero status.
 
 The working directory (`./tmp-<output file name>` by default) is kept, and
 running again with the same one skips the parts already processed. Remove it
-to start over.
+to start over, or when a run was killed and the next one keeps waiting for it.
 
 ### lpu-guess-langcode
 
@@ -329,7 +330,7 @@ $ lpu-progress [-h] [--lines] [--refresh seconds] [--header string] \
     [filepath [filepath ...]]
 ```
 
-Show the progress of pipe I/O.
+Pass the files or stdin through to stdout, showing the progress.
 
 ### lpu-random-split
 

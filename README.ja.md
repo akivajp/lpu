@@ -283,8 +283,9 @@ $ lpu-clean-parallel [-h] [--min min_length] [--max max_length] \
     [--normalize] filepath [filepath ...] output_tag
 ```
 
-対訳コーパスを、文の長さと長さの比でフィルタします。言語間の行の対応は
-保たれます。
+対訳コーパスから、長さや長さの比が範囲を外れる文の組を取り除きます。言語間の
+行の対応は保たれます。長さの比は `--ratio` を指定したときだけ調べます。
+`--escape` は `--normalize` と一緒に指定したときに働きます。
 
 ### lpu-dialog
 
@@ -307,8 +308,8 @@ $ lpu-exec-parallel [-h] [--input filepath] [--output filepath] \
 終わった場合は警告を出します。
 
 作業ディレクトリ (既定は `./tmp-出力ファイル名`) は実行後も残り、同じ場所で
-もう一度実行すると、処理済みの部分は飛ばされます。最初からやり直すときは
-削除してください。
+もう一度実行すると、処理済みの部分は飛ばされます。最初からやり直すときや、
+強制終了した後の実行が待ち続けて進まないときは、削除してください。
 
 ### lpu-guess-langcode
 
@@ -325,7 +326,7 @@ $ lpu-progress [-h] [--lines] [--refresh seconds] [--header string] \
     [filepath [filepath ...]]
 ```
 
-パイプ入出力の進捗を表示します。
+ファイルや標準入力の内容をそのまま標準出力に流しながら、進捗を表示します。
 
 ### lpu-random-split
 

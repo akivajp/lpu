@@ -181,7 +181,7 @@ def main() -> None:
     parser.add_argument('--input', '-I', help='input files', type=str, required=True, nargs='+')
     parser.add_argument('--prefixes', '-P', help='prefixes of splitted files (should be same number with INPUT)', type=str, default=[], nargs='+')
     parser.add_argument('--suffixes', '-S', help='suffixes of splittted files (should be same number with INPUT)', type=str, default=[], nargs='+')
-    parser.add_argument('--tags', '-T', help='base names of splitted files (comma separated list)', type=str, required=True, nargs='+')
+    parser.add_argument('--tags', '-T', help='base names of splitted files', type=str, required=True, nargs='+')
     parser.add_argument('--split-sizes', '-s', help='number of lines in splitted files (should be same number with TAGS)', type=str, required=True, nargs='+')
     parser.add_argument('--ignore-empty', '-E', help='preventing empty lines to output', action='store_true')
     parser.add_argument('--quiet', '-q', help='not showing staging log', action='store_true')
