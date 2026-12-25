@@ -63,6 +63,32 @@ cdef ndarray normalize(ndarray tensor, int axis, ndarray target):
     target[positive_indices] = tensor[positive_indices] / denom[positive_indices]
     return target
 
+# Marks a cell which the file does not list
+# (ファイルに載っていない要素の印)
+UNLISTED = -1.0
+# The files have 8 decimal places, so a smaller remainder is not reliable.
+# It also keeps the logarithm finite.
+# (ファイルの確率は小数点以下 8 桁なので、これより小さい残りは信用できない。
+#  対数が無限大になることも防ぐ)
+MIN_REMAINDER = 1e-8
+
+def fill_unlisted(row):
+    '''share the remaining probability of a row among the unlisted cells
+
+    lpu-word-align-train does not write the entries at the threshold or below.
+    Leaving the initial uniform probability there made the row sum up to more
+    than 1, and the scores differ from those of the training.
+
+    1行の残りの確率を、ファイルに載っていない要素に等分する。
+
+    lpu-word-align-train は閾値以下の要素を書き出さない。そこに初期値の
+    一様な確率を残すと、行の合計が 1 を超え、スコアが学習時と食い違う。
+    '''
+    unlisted = (row == UNLISTED)
+    count = np.count_nonzero(unlisted)
+    if count > 0:
+        row[unlisted] = max(1.0 - row[~unlisted].sum(), MIN_REMAINDER) / count
+
 cdef class Vocab:
     # Attributes and cdef methods are declared in ibm_models.pxd
     # 属性と cdef メソッドは ibm_models.pxd で宣言されている
@@ -413,6 +439,9 @@ def score_ibm_model(conf, **others):
         #trainer.model.trans_dist = trainer.init_trans_dist()
         trainer.setup()
         logger.info("loading word translation distribution file: {}".format(conf.data.trans_path))
+        # The words absent from the file keep the uniform distribution
+        # (ファイルに無い語は、一様分布のままにする)
+        listed_src = set()
         with progress.view(conf.data.trans_path) as fobj:
             for line in fobj:
                 fields = line.strip('\r\n').split('\t')
@@ -421,17 +450,26 @@ def score_ibm_model(conf, **others):
                     src = trainer.model.vocab.src.str2id(src)
                     trg = trainer.model.vocab.trg.str2id(trg)
                     prob = float(prob)
+                    if src not in listed_src:
+                        listed_src.add(src)
+                        trainer.model.trans_dist[src] = UNLISTED
                     trainer.model.trans_dist[src,trg] = prob
                 elif len(fields) == 4:
                     src, trg, prob, count = fields
                     src = trainer.model.vocab.src.str2id(src)
                     trg = trainer.model.vocab.trg.str2id(trg)
                     prob = float(prob)
+                    if src not in listed_src:
+                        listed_src.add(src)
+                        trainer.model.trans_dist[src] = UNLISTED
                     trainer.model.trans_dist[src,trg] = prob
+        for src in listed_src:
+            fill_unlisted(trainer.model.trans_dist[src])
         if conf.data.align_path is not None:
             logger.info("loading alignment distribution file: {}".format(conf.data.align_path))
             max_len_src = trainer.model.vocab.max_len_src
             max_len_trg = trainer.model.vocab.max_len_trg
+            listed_rows = set()
             with progress.view(conf.data.align_path) as fobj:
                 for line in fobj:
                     fields = line.strip().split('\t')
@@ -444,7 +482,15 @@ def score_ibm_model(conf, **others):
                             # longer than any sentence to be scored
                             # (対象のどの文よりも長い)
                             continue
-                        trainer.model.align_dist[len_src-1,len_trg-1,pos_trg-1,pos_src] = prob
+                        row = (len_src-1, len_trg-1, pos_trg-1)
+                        if row not in listed_rows:
+                            listed_rows.add(row)
+                            # Position 0 is NULL, so there are len_src+1
+                            # (位置 0 は NULL なので、要素は len_src+1 個)
+                            trainer.model.align_dist[row][:len_src+1] = UNLISTED
+                        trainer.model.align_dist[row][pos_src] = prob
+            for row in listed_rows:
+                fill_unlisted(trainer.model.align_dist[row])
         if conf.data.save_scores:
             trainer.model.calc_and_save_scores(conf.data.save_scores, sent_pairs, character_based)
         if conf.data.decode_align:

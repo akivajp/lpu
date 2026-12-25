@@ -26,6 +26,11 @@
   source sentences, and could not read a gzip file on the target side.
 - `lpu-word-align-score` ignored the alignment file written by
   `lpu-word-align-train`, and rejected `--decode-align` alone.
+- `lpu-word-align-score` gave scores different from the training, even negative
+  ones. The entries that the training does not write had kept the initial
+  uniform probability, so the probabilities summed up to more than 1. They
+  share the probability left over now. Scores change from those of 0.6.3, and
+  get much higher for sentences with words unseen in the training.
 - `lpu-smt-filter` and others rewrote features such as `glue=1` into
   `glue=2.718281828459045`.
 - Some commands exited with 0 after a failure. They exit with 1 now:

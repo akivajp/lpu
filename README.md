@@ -372,6 +372,13 @@ $ lpu-word-align-score [-h] [--save-scores filepath] \
 Train the IBM word alignment models on a parallel corpus, and score or
 decode alignments with a trained model. Requires the `smt` extra.
 
+A score is the cross entropy per target word, so a lower one means a better
+pair. With `align_path`, `lpu-word-align-score` gives nearly the same scores as
+`--save-scores` of the training. They are not identical, since the training
+writes only the entries above `--threshold` and within `--nbest`; the
+probability left over is shared equally among the others. Without `align_path`,
+every alignment position is equally likely, and the scores are higher.
+
 ### Phrase / rule table commands
 
 ```shell

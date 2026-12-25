@@ -1433,6 +1433,43 @@ class TestWordAlignScore:
         assert (tmp_path / 'decoded').read_text(
             encoding='utf-8').split() == ['1-2', '2-1']
 
+    @pytest.mark.parametrize('options', [[], ['--threshold', '0.1']])
+    def test_scores_agree_with_the_training(self, tmp_path, options):
+        '''Entries dropped from the files must not get extra probability
+
+        They kept the initial uniform probability, so that the scores differed
+        from the training and even became negative.
+
+        ファイルから省かれた要素に、余分な確率を与えないこと。
+        初期値の一様な確率が残り、スコアが学習時と食い違い、負にもなっていた。
+        '''
+        (tmp_path / 's').write_bytes(
+            b'the cat sat\nthe dog sat\na cat ran\nthe dog ran\n')
+        (tmp_path / 't').write_bytes(
+            b'le chat assis\nle chien assis\nun chat couru\nle chien couru\n')
+        self._run(tmp_path, 'main_train', *options, '-s', 'trained',
+                  's', 't', 'trans', 'align')
+        self._run(tmp_path, 'main_score', '-s', 'scored',
+                  's', 't', 'trans', 'align')
+        trained, scored = (
+            [float(line) for line in (tmp_path / name).read_text().split()]
+            for name in ('trained', 'scored'))
+        assert min(scored) >= 0
+        assert scored == pytest.approx(trained, abs=0.05)
+
+    def test_the_rest_of_a_row_is_shared(self, tmp_path):
+        import math
+        (tmp_path / 's').write_bytes(b'a\n')
+        (tmp_path / 't').write_bytes(b'z\n')
+        # y and z share the remaining 0.4 of a. NULL is not listed, and stays
+        # uniform over the 3 words.
+        # (a の残り 0.4 を y と z で分ける。NULL は載っていないので、3 語の
+        #  一様分布のまま)
+        (tmp_path / 'trans').write_bytes(b'a\tx\t0.6\t1\nb\ty\t1.0\t1\n')
+        self._run(tmp_path, 'main_score', '-s', 'scored', 's', 't', 'trans')
+        assert float((tmp_path / 'scored').read_text()) == pytest.approx(
+            -math.log((0.2 + 1 / 3) / 2))
+
     def test_words_made_of_spaces(self, tmp_path):
         (tmp_path / 's').write_bytes(b'a b\n')
         (tmp_path / 't').write_bytes(b'x\n')
