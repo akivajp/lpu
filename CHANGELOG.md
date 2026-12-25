@@ -25,6 +25,10 @@
   sides no longer aligned, ignored `-D` for absolute paths, and dropped every
   line of a gzip file. `--ratio` has no default: the documented 9.0 was never
   applied.
+- Behavior change: `lpu-clean-parallel` drops the lines with invalid UTF-8
+  from every file, whichever file has them, and warns with their number. Those
+  in the 1st file used to be kept, silently rewritten with escapes such as
+  `\xff`. `--keep-invalid` keeps them in that form.
 - `lpu-word-align-train` crashed on a target sentence longer than all the
   source sentences, and could not read a gzip file on the target side.
 - `lpu-word-align-score` ignored the alignment file written by
