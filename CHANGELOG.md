@@ -59,6 +59,13 @@
   and `eval_bleu()` failed for an empty hypothesis.
 - gzip text is read as UTF-8 like plain text, not in the encoding of the locale.
 
+### Added
+
+- `lpu-exec-parallel --retry-failed` runs the command again only on the parts
+  where it failed in the previous run. It stops with an error if the input, the
+  split, or the command of the other parts has changed. Without the option,
+  nothing changes: the failed parts are still skipped.
+
 ## 0.6.3 (2026-12-23)
 
 ### Fixed

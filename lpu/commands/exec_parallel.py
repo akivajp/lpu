@@ -25,6 +25,7 @@ logger = logging.getColorLogger(__name__)
 
 numCPUs = multiprocessing.cpu_count()
 SLEEP_DURATION = 1.0
+COMPARE_SIZE = 1024 ** 2
 
 def getCurrentWorkerID() -> str:
     '''return an identifier unique to this host and process
@@ -157,6 +158,105 @@ def countFailures(conf: Config) -> int:
         os.path.exists(f"{conf.data.tmpdir}/report.cmd.{int2str(number, digits)}.failed")
         for number in range(1, numChunks+1))
 
+def planSplit(conf: Config, lineCount: int) -> tuple[int, int]:
+    '''return the number of lines per chunk, and the number of chunks
+
+    1つの分割あたりの行数と、分割の数を返す。
+    '''
+    splitSize = conf.get('splitSize', None)
+    if not splitSize:
+        numChunks = conf.get('numChunks', conf.data.threads)
+        splitSize = math.ceil(float(lineCount) / numChunks)
+    return splitSize, math.ceil(float(lineCount) / splitSize)
+
+def hasSameInput(conf: Config, numChunks: int) -> bool:
+    '''compare the current input with the chunks made from the previous one
+
+    現在の入力を、前回の入力から作った分割と比べる。
+    '''
+    prefix = getSplitPrefix(conf)
+    digits = len(str(numChunks))
+    with open(conf.data.inPath, 'rb') as inFile:
+        for number in range(1, numChunks+1):
+            with open(f'{prefix}.{int2str(number, digits)}.in', 'rb') as chunk:
+                while True:
+                    data = chunk.read(COMPARE_SIZE)
+                    if not data:
+                        break
+                    if inFile.read(len(data)) != data:
+                        return False
+        return not inFile.read(1)
+
+def prepareRetry(conf: Config) -> bool:
+    '''make the failed chunks of the previous run be processed again
+
+    Returns False, leaving everything as it is, unless the results of the
+    other chunks are certain to be those of the same input, command and split.
+
+    前回の実行で失敗した分割を、処理し直せる状態に戻す。
+    ほかの分割の結果が、同じ入力・コマンド・分割によるものだと確認できない
+    ときは、何も変えずに False を返す。
+    '''
+    tmpdir = conf.data.tmpdir
+    def refuse(reason: str) -> bool:
+        logger.error(
+            f"Cannot retry the failed chunks: {reason}. "
+            f"To start over, remove the working directory: {tmpdir}")
+        return False
+    def isReported(phase: str, state: str) -> bool:
+        return os.path.exists(f'{tmpdir}/report.{phase}.{state}')
+    def isUnfinished(phase: str) -> bool:
+        return isReported(phase, 'begin') and not isReported(phase, 'done')
+
+    if isUnfinished('split'):
+        return refuse("another worker is splitting the input, or was killed")
+    if not isReported('split', 'done'):
+        # Nothing has been processed yet (まだ何も処理されていない)
+        return True
+    try:
+        with open(f'{tmpdir}/config.json', encoding='utf-8') as fobj:
+            saved = json.load(fobj)
+        lineCount, numChunks = saved['lineCount'], saved['numChunks']
+        if lineCount and planSplit(conf, lineCount) != (saved['splitSize'], numChunks):
+            return refuse(
+                "the input would be split differently from the previous run "
+                f"(--splitsize {saved['splitSize']} gives the same split)")
+        if not hasSameInput(conf, numChunks):
+            return refuse("the input is different from that of the previous run")
+    except (OSError, ValueError, KeyError) as e:
+        return refuse(f"the previous run or the input cannot be read ({e!r})")
+
+    digits = len(str(numChunks))
+    phases = [f'cmd.{int2str(number, digits)}' for number in range(1, numChunks+1)]
+    failed = [phase for phase in phases if isReported(phase, 'failed')]
+    for phase in phases:
+        # The failed chunks are processed again, so their command may differ
+        # (失敗した分割は処理し直すので、コマンドが前回と違ってもよい)
+        if phase in failed or not isReported(phase, 'begin'):
+            continue
+        try:
+            with open(f'{tmpdir}/report.{phase}.command', encoding='utf-8') as fobj:
+                command = json.load(fobj)
+        except (OSError, ValueError):
+            return refuse(f"the command of a finished chunk is unknown: {phase}")
+        if command != conf.data.command:
+            return refuse(f"the command is different from that of a finished chunk: {command}")
+    if not failed:
+        logger.info('There are no failed chunks')
+        return True
+    if any(map(isUnfinished, [*phases, 'concat'])):
+        return refuse("another worker is still running, or was killed")
+    logger.info(f"Retrying the failed chunks: {len(failed)} / {numChunks}")
+    # The begin report comes first and the failure last, so that the chunk is
+    # still known to have failed if this is interrupted halfway.
+    # (途中で中断されても失敗した分割だと分かるように、開始報告を最初に、
+    #  失敗の記録を最後に消す)
+    for phase in ['concat', *failed]:
+        for state in ['begin', 'done', 'failed']:
+            if isReported(phase, state):
+                remove(f'{tmpdir}/report.{phase}.{state}')
+    return True
+
 def waitPhaseDone(conf: Config, phase: str) -> bool:
     tmpdir = conf.data.tmpdir
     #basename = conf.data.basename
@@ -226,8 +326,6 @@ def saveConfig(conf: Config, configFile: str) -> None:
 
 def splitIntoChunks(conf: Config, configFile: str) -> bool | None:
     #threads = conf.require('threads')
-    splitSize = conf.get('splitSize', None)
-    numChunks = conf.get('numChunks', conf.data.threads)
     inbuf = getInBuffer(conf)
     lineCount = conf.data.lineCount
     if lineCount == 0:
@@ -241,13 +339,10 @@ def splitIntoChunks(conf: Config, configFile: str) -> bool | None:
     #prefix = getPrefix(conf)
     #strSplitPrefix = conf.data.tmpdir + "/split"
     prefix = getSplitPrefix(conf)
-    if not splitSize:
-        #splitSize = int( math.ceil(float(lineCount) / threads) )
-        splitSize = conf.data.splitSize = math.ceil(float(lineCount) / numChunks)
-        logger.info(f'Split size: {splitSize}')
-    #splitCount = conf.data.splitCount = int(math.ceil(float(lineCount) / splitSize))
-    #splitCount = int(math.ceil(float(lineCount) / splitSize))
-    numChunks = conf.data.numChunks = math.ceil(float(lineCount) / splitSize)
+    splitSize, numChunks = planSplit(conf, lineCount)
+    logger.info(f'Split size: {splitSize}')
+    conf.data.splitSize = splitSize
+    conf.data.numChunks = numChunks
     #digits = conf.data.digits = len(str(splitCount))
     digits = conf.data.digits = len(str(numChunks))
     logger.info(f'Splitting into: "{prefix}.*"')
@@ -356,6 +451,10 @@ def startWorkers(conf: Config, prefix: str, workers: list[list[Any]]) -> None:
         #  つなぐ。cat の無い環境 (Windows など) では出力ファイルが作られず、
         #  concatFiles() が永久に待ち続けていた)
         try:
+            # For --retry-failed: a later run may be given another command
+            # (--retry-failed のための記録。後の実行ではコマンドが変わりうる)
+            with open(f'{conf.data.tmpdir}/report.{strPhase}.command', 'w', encoding='utf-8') as fobj:
+                json.dump(conf.data.command, fobj)
             with open(inPath, 'rb') as chunkIn, open(outPath, 'wb') as chunkOut:
                 proc = subprocess.Popen(conf.data.command, shell=True, stdin=chunkIn, stdout=chunkOut)
         except BaseException:
@@ -461,6 +560,8 @@ def execParallel(conf: Config | dict[str, Any] | None = None,
     logger.debug(conf)
     #hostproc = conf.data.hostproc = getHostProcID()
     workerID = getCurrentWorkerID()
+    if conf.get('retryFailed', False) and not prepareRetry(conf):
+        return False
     files.safeMakeDirs(conf.data.tmpdir)
     logger.info(f"Worker ID (Host+Proc): \"{workerID}\"")
     splitFile(conf)
@@ -470,7 +571,8 @@ def execParallel(conf: Config | dict[str, Any] | None = None,
     if failures:
         logger.error(
             f"The command failed on {failures} of {conf.data.numChunks} chunks. "
-            f"To run it again, remove the working directory: {conf.data.tmpdir}")
+            "To run it again only on them, add --retry-failed. "
+            f"To start over, remove the working directory: {conf.data.tmpdir}")
         return False
     return True
 
@@ -489,6 +591,7 @@ def cmdExecParallel(args: list[str]) -> None:
     parser.add_argument('--tmpdir', '-t', type=str, default=None, help='assign the path of working directory (default: "./tmp-[basename]")')
     parser.add_argument('--verbose', '-v', action='store_true', help='verbosely print progressive messages')
     parser.add_argument('--interval', '-i', type=float, default=SLEEP_DURATION, help='sleep time duration for each confirmation (default: %(default)s)')
+    parser.add_argument('--retry-failed', dest='retryFailed', action='store_true', help='run the command again on the parts where it failed in the previous run, and join the outputs again; stops with an error if the input, the split, or the command of the other parts is different')
     parsed = parser.parse_args(args)
     #conf = Config(vars(parsed))
     conf = Config()

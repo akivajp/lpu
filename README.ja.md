@@ -300,7 +300,8 @@ $ lpu-dialog [-h] [--exist filepath] [--continue] [--yes] [--no]
 ```shell
 $ lpu-exec-parallel [-h] [--input filepath] [--output filepath] \
     [--splitsize num_lines] [--chunks num_files] [--threads num_threads] \
-    [--tmpdir directory_path] [--verbose] [--interval seconds] command
+    [--tmpdir directory_path] [--verbose] [--interval seconds] \
+    [--retry-failed] command
 ```
 
 対象ファイルを分割して、コマンドを複数プロセスで実行します。コマンドは
@@ -311,6 +312,10 @@ $ lpu-exec-parallel [-h] [--input filepath] [--output filepath] \
 作業ディレクトリ (既定は `./tmp-出力ファイル名`) は実行後も残り、同じ場所で
 もう一度実行すると、処理済みの部分は飛ばされます。最初からやり直すときや、
 強制終了した後の実行が待ち続けて進まないときは、削除してください。
+
+コマンドが失敗した部分も飛ばします。`--retry-failed` を付けると、その部分だけを
+やり直し、出力全体を書き直します。入力・分割のしかた・コマンドが前回と違うと、
+エラーで止まります。コマンドから呼び出すスクリプトの中身の変更には気づけません。
 
 ### lpu-guess-langcode
 

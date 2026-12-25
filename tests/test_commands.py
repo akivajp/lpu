@@ -1056,6 +1056,123 @@ class TestExecParallelRecovery:
         result = self._run(tmp_path, '--chunks', '3', command)
         assert result.returncode == 1
 
+    # Fails on the chunk having b until the file "fixed" is made, and records
+    # every chunk it receives
+    # (ファイル fixed ができるまで、b を含む分割で失敗する。受け取った分割は
+    #  すべて記録する)
+    FLAKY = (f'"{sys.executable}" -c "import sys, os; data = sys.stdin.read();'
+             "open('log', 'a').write(data); fixed = os.path.exists('fixed');"
+             "print(data.upper() if fixed else data, end='');"
+             "sys.exit(3 if 'b' in data and not fixed else 0)\"")
+
+    def _fail_once(self, tmp_path, *args):
+        (tmp_path / 'input.txt').write_bytes(b'a\nb\nc\n')
+        result = self._run(tmp_path, *(args or ['--chunks', '3']), self.FLAKY)
+        assert result.returncode == 1
+        assert b'--retry-failed' in result.stderr
+        (tmp_path / 'fixed').write_bytes(b'')
+        (tmp_path / 'log').unlink()
+
+    def _snapshot(self, tmp_path):
+        return {path: path.read_bytes() for path in tmp_path.rglob('*')
+                if path.is_file()}
+
+    def test_retries_only_the_failed_chunk(self, tmp_path):
+        self._fail_once(tmp_path)
+        args = ['--chunks', '3', '--retry-failed', self.FLAKY]
+        result = self._run(tmp_path, *args)
+        assert result.returncode == 0, result.stderr.decode('utf-8', 'replace')
+        assert (tmp_path / 'log').read_bytes().split() == [b'b']
+        assert (tmp_path / 'output.txt').read_bytes().split() == [
+            b'a', b'B', b'c']
+        # Nothing is left to retry (やり直すものは残っていない)
+        assert self._run(tmp_path, *args).returncode == 0
+        assert (tmp_path / 'log').read_bytes().split() == [b'b']
+
+    def test_retry_can_fail_again(self, tmp_path):
+        self._fail_once(tmp_path)
+        (tmp_path / 'fixed').unlink()
+        args = ['--chunks', '3', '--retry-failed', self.FLAKY]
+        assert self._run(tmp_path, *args).returncode == 1
+        (tmp_path / 'fixed').write_bytes(b'')
+        assert self._run(tmp_path, *args).returncode == 0
+
+    def test_retry_failed_works_for_the_first_run(self, tmp_path):
+        (tmp_path / 'input.txt').write_bytes(b'a\n')
+        assert self._run(tmp_path, '--retry-failed', self.CAT).returncode == 0
+        assert (tmp_path / 'output.txt').read_bytes() == b'a\n'
+
+    @pytest.mark.parametrize('data', [
+        b'a\nB\nc\n', b'a\nb\nc\nd\n', b'a\nb\n', b''])
+    def test_retry_refuses_another_input(self, tmp_path, data):
+        self._fail_once(tmp_path)
+        (tmp_path / 'input.txt').write_bytes(data)
+        before = self._snapshot(tmp_path)
+        result = self._run(tmp_path, '--chunks', '3', '--retry-failed',
+                           self.FLAKY)
+        assert result.returncode == 1
+        assert b'the input is different' in result.stderr
+        assert self._snapshot(tmp_path) == before
+
+    @pytest.mark.parametrize('split', [
+        ['--chunks', '2'], ['--splitsize', '2'], ['--threads', '1']])
+    def test_retry_refuses_another_split(self, tmp_path, split):
+        self._fail_once(tmp_path)
+        before = self._snapshot(tmp_path)
+        result = self._run(tmp_path, *split, '--retry-failed', self.FLAKY)
+        assert result.returncode == 1
+        assert b'--splitsize 1 gives the same split' in result.stderr
+        assert self._snapshot(tmp_path) == before
+        # The number of processes alone may change
+        # (プロセス数だけなら変えてよい)
+        result = self._run(tmp_path, '--splitsize', '1', '--threads', '1',
+                           '--retry-failed', self.FLAKY)
+        assert result.returncode == 0, result.stderr.decode('utf-8', 'replace')
+
+    def test_retry_refuses_another_command(self, tmp_path):
+        self._fail_once(tmp_path)
+        before = self._snapshot(tmp_path)
+        result = self._run(tmp_path, '--chunks', '3', '--retry-failed',
+                           self.CAT)
+        assert result.returncode == 1
+        assert b'the command is different' in result.stderr
+        assert self._snapshot(tmp_path) == before
+
+    def test_retry_notices_a_chunk_of_another_command(self, tmp_path):
+        '''A run without --retry-failed may have used another command
+
+        --retry-failed を付けない実行が、別のコマンドで一部を処理していても
+        気づくこと。
+        '''
+        self._fail_once(tmp_path)
+        # As if the run had been interrupted at the 3rd chunk
+        # (3 番目の分割で中断された状態を作る)
+        for state in ['begin', 'done']:
+            (tmp_path / 'tmp-output.txt' / f'report.cmd.3.{state}').unlink()
+        self._run(tmp_path, '--chunks', '3', self.CAT)
+        result = self._run(tmp_path, '--chunks', '3', '--retry-failed',
+                           self.FLAKY)
+        assert result.returncode == 1
+        assert b'the command is different' in result.stderr
+
+    def test_retry_accepts_another_command_if_all_chunks_failed(self, tmp_path):
+        self._fail_once(tmp_path, '--chunks', '1')
+        result = self._run(tmp_path, '--chunks', '1', '--retry-failed',
+                           self.CAT)
+        assert result.returncode == 0, result.stderr.decode('utf-8', 'replace')
+        assert (tmp_path / 'output.txt').read_bytes() == b'a\nb\nc\n'
+
+    @pytest.mark.parametrize('phase', ['split', 'cmd.3', 'concat'])
+    def test_retry_refuses_while_another_worker_runs(self, tmp_path, phase):
+        self._fail_once(tmp_path)
+        (tmp_path / 'tmp-output.txt' / f'report.{phase}.done').unlink()
+        before = self._snapshot(tmp_path)
+        result = self._run(tmp_path, '--chunks', '3', '--retry-failed',
+                           self.FLAKY)
+        assert result.returncode == 1
+        assert b'another worker' in result.stderr
+        assert self._snapshot(tmp_path) == before
+
     def test_a_wrong_option_is_an_error(self, tmp_path):
         (tmp_path / 'input.txt').write_bytes(b'a\n')
         assert self._run(tmp_path, '--chunks', '0', self.CAT).returncode == 1

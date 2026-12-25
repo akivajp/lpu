@@ -304,7 +304,8 @@ Show a message on condition, wait and receive the user's response.
 ```shell
 $ lpu-exec-parallel [-h] [--input filepath] [--output filepath] \
     [--splitsize num_lines] [--chunks num_files] [--threads num_threads] \
-    [--tmpdir directory_path] [--verbose] [--interval seconds] command
+    [--tmpdir directory_path] [--verbose] [--interval seconds] \
+    [--retry-failed] command
 ```
 
 Execute a command in multiple processes by splitting the target file. The
@@ -315,6 +316,12 @@ are still joined, and `lpu-exec-parallel` itself exits with 1.
 The working directory (`./tmp-<output file name>` by default) is kept, and
 running again with the same one skips the parts already processed. Remove it
 to start over, or when a run was killed and the next one keeps waiting for it.
+
+The parts where the command failed are skipped as well, unless
+`--retry-failed` is given. It runs the command again on them and writes the
+whole output again. The input, the split and the command must be the same as
+before, or it stops with an error. A change inside a script that the command
+calls is not noticed.
 
 ### lpu-guess-langcode
 
