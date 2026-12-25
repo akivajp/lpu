@@ -14,6 +14,9 @@
   keeps the old output when it fails.
 - `lpu-random-split` with `*` could put the same lines into several splits,
   when the other sizes exceeded the number of lines.
+- `lpu-random-split --ignore-empty` dropped the lines having invalid UTF-8 in
+  the 2nd file or later, or in any file with `--quiet`. They are kept as they
+  are now.
 - `lpu-exec-parallel` waited forever when run again after a wrong input path,
   an empty input or an interruption, and joined unfinished outputs when several
   workers shared a directory. It passes the bytes of the input unchanged now,

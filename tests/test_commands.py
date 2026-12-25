@@ -25,7 +25,6 @@ from conftest import requires_trans_models
 
 from lpu.commands import random_split
 from lpu.commands.clean_parallel import cleanParallel
-from lpu.common.config import Config
 
 
 def run_command(module, args, cwd=None, input_bytes=None, entry='main'):
@@ -605,32 +604,6 @@ class TestRandomSplit:
         assert result.returncode == 0, result.stderr.decode('utf-8', 'replace')
         assert (tmp_path / 'a').exists()
         assert (tmp_path / 'b').exists()
-
-    def test_decode_failures_are_logged_as_warnings(self, monkeypatch,
-                                                    tmp_path, caplog):
-        '''A line that fails to convert is dropped with a warning
-
-        変換に失敗した行は警告と共に除外されること。
-        '''
-        def raise_error(data):
-            raise UnicodeDecodeError('utf-8', b'\xff', 0, 1,
-                                     'invalid start byte')
-        from lpu.common import text as text_module
-        monkeypatch.setattr(text_module, 'to_unicode', raise_error)
-        src = tmp_path / 'corpus.en'
-        trg = tmp_path / 'corpus.fr'
-        src.write_text('en0\nen1\n', encoding='utf-8')
-        trg.write_text('fr0\nfr1\n', encoding='utf-8')
-        conf = Config()
-        # to_unicode is only invoked with --ignore-empty, so enable it to
-        # reach the conversion path (to_unicode は --ignore-empty 時のみ
-        # 呼ばれるため、変換経路に到達するよう有効化する)
-        conf.update({'inpaths': [str(src), str(trg)], 'ignore_empty': True})
-        indices = random_split.get_valid_indices(conf)
-        # no line survived and the failure is reported as a warning
-        # (生存行は無く、失敗は警告として報告される)
-        assert indices == []
-        assert any('(Line 0)' in record.message for record in caplog.records)
 
     def test_invalid_and_negative_split_sizes_are_reported(self, tmp_path):
         '''Non-numeric sizes abort; non-positive sizes only log a warning
@@ -1316,6 +1289,28 @@ class TestRandomSplitSizes:
         for tag in 'abc':
             lines += (tmp_path / f'out.{tag}').read_bytes().split()
         assert len(lines) == len(set(lines)) == 10
+
+    @pytest.mark.parametrize('quiet', [[], ['--quiet']])
+    @pytest.mark.parametrize('broken', ['en', 'fr'])
+    def test_keeps_invalid_utf8_lines(self, tmp_path, broken, quiet):
+        '''The same lines are taken whichever file has the invalid bytes
+
+        不正なバイト列がどのファイルにあっても、同じ行を残すこと。
+        '''
+        data = {'en': b'a\nb\n\n', 'fr': b'x\ny\nz\n'}
+        data[broken] = data[broken].replace(b'\n', b' \xff\n', 1)
+        for lang, content in data.items():
+            (tmp_path / f'c.{lang}').write_bytes(content)
+        result = run_command('lpu.commands.random_split', [
+            '--input', 'c.en', 'c.fr', '--suffixes', 'en', 'fr',
+            '--tags', 'out', '--split-sizes', '*', '--ignore-empty', *quiet,
+        ], cwd=str(tmp_path))
+        assert result.returncode == 0
+        # The empty 3rd line is ignored, and the bytes are unchanged
+        # (空の 3 行目は除かれ、バイト列はそのまま残る)
+        for lang, content in data.items():
+            assert (tmp_path / f'out.{lang}').read_bytes().splitlines() == (
+                content.splitlines()[:2])
 
     def test_ignores_empty_crlf_lines(self, tmp_path):
         (tmp_path / 'c.en').write_bytes(b'a\r\n\r\nb\r\n')

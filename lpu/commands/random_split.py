@@ -25,16 +25,17 @@ def get_valid_indices(conf: Config) -> list[int]:
     #for i, lines in enumerate(progress.view(compat.zip(*infiles), 'loading')):
     # 対訳の片側だけ行数が多い場合、警告したうえで、従来動作どおり短い側で打ち切る
     for i, raw_lines in enumerate(files.zip_lines(infiles, conf.data.inpaths)):
-        try:
-            lines = map(text.to_unicode, raw_lines)
-            if conf.data.ignore_empty:
-                if all(line.rstrip("\r\n") for line in lines):
-                        indices.append(i)
-            else:
+        if conf.data.ignore_empty:
+            # Invalid UTF-8 is no reason to drop a line, since the lines are
+            # written as the original bytes. It used to be dropped depending
+            # on which file had it and on --quiet.
+            # (行は元のバイト列のまま書き出すので、不正な UTF-8 を理由に捨て
+            #  ない。以前は、どのファイルの行か、--quiet の有無で変わっていた)
+            lines = map(text.to_str, raw_lines)
+            if all(line.rstrip("\r\n") for line in lines):
                 indices.append(i)
-        except Exception as e:
-            #sys.stdout.write("\n")
-            logger.warning(f"{e} (Line {i})")
+        else:
+            indices.append(i)
     return indices
 
 def random_split(conf: Config | dict[str, Any], **others: Any) -> bool:
