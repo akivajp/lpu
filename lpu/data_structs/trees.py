@@ -159,7 +159,7 @@ def parseSExpression(expr: str, i: int = 0) -> tuple[str | list, int]:
 
 #def indexTree(list tree):
 def indexTree(tree: str | list) -> tuple[list, list[int]]:
-    indexToLabel = []
+    indexToLabel: list[Any] = []
     indexToLeftRange = []
     #def appendNodePostOrder(object node):
     def appendNodePostOrder(node: str | list) -> int:
@@ -176,6 +176,10 @@ def indexTree(tree: str | list) -> tuple[list, list[int]]:
                     index = appendNodePostOrder(sub)
                     if leftRange < 0 or index < leftRange:
                         leftRange = index
+                if leftRange < 0:
+                    # A node without children, e.g. "(cat)", is a leaf
+                    # (子を持たないノード。"(cat)" など。葉として扱う)
+                    leftRange = len(indexToLabel)
                 #indexToTree.append(node)
                 indexToLabel.append(node[0])
                 indexToLeftRange.append(leftRange)

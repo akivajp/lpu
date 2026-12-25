@@ -257,3 +257,12 @@ class TestTrieBounds:
         assert '' in mapping
         assert 'b' not in mapping
         assert 1 not in mapping
+
+
+def test_tree_edit_distance_of_parenthesized_leaves():
+    '''TreeNode.toStr() の形式 (葉も括弧付き) でも距離が求まること。'''
+    tree1 = str(trees.TreeNode.fromS('(S (NP a) (VP b))'))
+    tree2 = str(trees.TreeNode.fromS('(S (NP a) (VP c))'))
+    assert trees.calcTreeEditDistance(tree1, tree1) == 0
+    assert trees.calcTreeEditDistance(tree1, tree2) == 1
+    assert trees.calcTreeEditDistance('(S)', '(S (NP))') == 1
