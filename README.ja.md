@@ -280,12 +280,15 @@ $ lpu-abspath [-h] filepath [filepath ...]
 ```shell
 $ lpu-clean-parallel [-h] [--min min_length] [--max max_length] \
     [--ratio ratio] [--target-directory directory_path] [--escape] \
-    [--normalize] filepath [filepath ...] output_tag
+    [--normalize] [--keep-invalid] filepath [filepath ...] output_tag
 ```
 
 対訳コーパスから、長さや長さの比が範囲を外れる文の組を取り除きます。言語間の
 行の対応は保たれます。長さの比は `--ratio` を指定したときだけ調べます。
 `--escape` は `--normalize` と一緒に指定したときに働きます。
+
+不正な UTF-8 を含む行は、全言語から取り除き、警告を出します。`--keep-invalid` を
+付けると、不正なバイトを `\xff` のような文字列に置き換えて残します。
 
 ### lpu-dialog
 

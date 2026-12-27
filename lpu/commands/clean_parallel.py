@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Iterator
 import os
 import re
 import unicodedata
@@ -88,6 +89,22 @@ def getDiff(s: str, prefix: str, suffix: str) -> str:
     else:
         return s[len(prefix):-len(suffix)]
 
+def decodeLines(reader: progress.FileReader) -> Iterator[str | bytes]:
+    '''yield the lines of the reader, leaving the invalid ones as bytes
+
+    Iterating over the reader itself escapes invalid UTF-8 silently, so the
+    caller could not notice it.
+
+    reader の行を返す。不正な UTF-8 の行は、バイト列のまま返す。
+    reader をそのまま反復すると、不正な UTF-8 が黙ってエスケープされ、
+    呼び出し側が気づけない。
+    '''
+    for line in reader.read_byte_lines():
+        try:
+            yield text.to_unicode(line)
+        except UnicodeDecodeError:
+            yield line
+
 def cleanParallel(**args: Any) -> None:
     # デフォルト値は main() の argparse と同一のため、CLI 経由では動作不変。
     # .get() の None を排除し、型チェッカー上も実行時上も後段を安全にする
@@ -97,6 +114,7 @@ def cleanParallel(**args: Any) -> None:
     minLength = args.get('min', 1)
     maxLength = args.get('max', 80)
     maxRatio = args.get('ratio', None)
+    keepInvalid = args.get('keep_invalid', False)
     out_dir    = args.get('target_directory', './')
 
     if not os.path.isdir(out_dir):
@@ -133,18 +151,32 @@ def cleanParallel(**args: Any) -> None:
     infiles: list[Any] = [files.open(path,'rb') for path in srcFilePaths]
     outfiles = [open(path, 'w', encoding='utf-8') for path in outPaths]
     infiles[0] = progress.view(infiles[0], header='processing')
+    if isinstance(infiles[0], progress.FileReader):
+        infiles[0] = decodeLines(infiles[0])
+    invalidCount = 0
     # 対訳の片側だけ行数が多い場合、警告したうえで、従来動作どおり短い側で打ち切る
     for i, raw_lines in enumerate(files.zip_lines(infiles, srcFilePaths)):
-        try:
-            lines = [text.to_unicode(line.strip()) for line in raw_lines]
-            if args.get('normalize', False):
-                escape = args.get('escape', False)
-                #lines = list( map(normalize, lines) )
-                lines = [normalize(line, escape=escape) for line in lines]
-        except Exception as e:
-            #sys.stdout.write("\n")
-            logger.warning(f"{e} (Line {i})")
-            continue
+        # A line with invalid UTF-8 is dropped from every file, whichever file
+        # has it, so that the sides stay aligned and the output is valid.
+        # (不正な UTF-8 の行は、どのファイルにあっても全ファイルから除く。
+        #  行の対応を保ち、出力を正しい UTF-8 にするため)
+        lines = []
+        invalid = False
+        for path, line in zip(srcFilePaths, raw_lines, strict=True):
+            try:
+                lines.append(text.to_unicode(line.strip()))
+            except UnicodeDecodeError as e:
+                logger.warning(f"{path}: {e} (Line {i})")
+                invalid = True
+                lines.append(text.to_str(line.strip()))
+        if invalid:
+            invalidCount += 1
+            if not keepInvalid:
+                continue
+        if args.get('normalize', False):
+            escape = args.get('escape', False)
+            #lines = list( map(normalize, lines) )
+            lines = [normalize(line, escape=escape) for line in lines]
         if not checkLength(lines, minLength, maxLength):
             continue
         if maxRatio is not None and not checkRatio(lines, maxRatio):
@@ -160,6 +192,12 @@ def cleanParallel(**args: Any) -> None:
     # (明示的に閉じる。そうしないと最後の書き出しの失敗が無視される)
     for outfile in outfiles:
         outfile.close()
+    if invalidCount:
+        if keepInvalid:
+            result = r'their invalid bytes were escaped like "\xff"'
+        else:
+            result = 'they were dropped from every file'
+        logger.warning(f"lines with invalid UTF-8: {invalidCount} ({result})")
 
 def main() -> None:
     DEFAULT_MIN_LENGTH = 1
@@ -173,6 +211,7 @@ def main() -> None:
     parser.add_argument('--target-directory', '-D', default='./', type=str, help='directory to save the cleaned texts (default: %(default)s)')
     parser.add_argument('--escape', action='store_true', help='escape special characters, together with --normalize (default: %(default)s)')
     parser.add_argument('--normalize', action='store_true', help='perform unicode normalization (default: %(default)s)')
+    parser.add_argument('--keep-invalid', action='store_true', help='keep the lines with invalid UTF-8, with the invalid bytes escaped like "\\xff", instead of dropping them (default: %(default)s)')
     #parsed = parser.parse_args(args)
     parsed = parser.parse_args()
     logger.debug(parsed)

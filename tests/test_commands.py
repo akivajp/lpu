@@ -826,28 +826,47 @@ class TestCleanParallel:
         assert en_lines == []
         assert fr_lines == []
 
-    def test_invalid_byte_sequences_are_escaped_not_dropped(self, tmp_path):
-        '''Undecodable bytes become backslash escapes, not a failure
+    @pytest.mark.parametrize('broken', ['en', 'fr'])
+    @pytest.mark.parametrize('keep', [False, True])
+    def test_invalid_utf8_is_handled_alike_in_every_file(self, tmp_path,
+                                                         broken, keep):
+        '''Lines with invalid UTF-8 are dropped, or escaped by --keep-invalid
 
-        デコードできないバイト列は例外ではなくバックスラッシュ
-        エスケープ文字列として出力されること。
+        不正な UTF-8 の行は、どのファイルにあっても、両方のファイルから
+        除かれること。--keep-invalid では、エスケープして残ること。
         '''
-        src = tmp_path / 'corpus.en.txt'
-        trg = tmp_path / 'corpus.fr.txt'
-        src.write_bytes(b'\xff broken\nvalid line\n')
-        trg.write_text('x1\nx2\n', encoding='utf-8')
+        data = {'en': b'a\nb\nc\n', 'fr': b'x\ny\nz\n'}
+        data[broken] = data[broken].replace(b'\n', b' \xff\n', 1)
+        for lang, content in data.items():
+            (tmp_path / f'corpus.{lang}').write_bytes(content)
         result = run_command('lpu.commands.clean_parallel', [
-            '--min', '1', '--max', '10', str(src), str(trg), 'cleaned',
+            *(['--keep-invalid'] if keep else []),
+            'corpus.en', 'corpus.fr', 'cleaned',
         ], cwd=str(tmp_path))
-        assert result.returncode == 0, result.stderr.decode('utf-8', 'replace')
-        en_lines = (tmp_path / 'corpus.en.txt.cleaned').read_text(
-            encoding='utf-8').splitlines()
-        fr_lines = (tmp_path / 'corpus.fr.txt.cleaned').read_text(
-            encoding='utf-8').splitlines()
-        # the byte 0xff became the literal text "\xff" and the line is kept
-        # (0xff はリテラルの "\xff" 文字列になり、行は保持される)
-        assert en_lines == ['\\xff broken', 'valid line']
-        assert fr_lines == ['x1', 'x2']
+        stderr = result.stderr.decode('utf-8', 'replace')
+        assert result.returncode == 0, stderr
+        # The file and the total are reported either way
+        # (どちらの場合も、該当のファイルと合計の件数を知らせる)
+        assert f'corpus.{broken}: ' in stderr
+        assert 'lines with invalid UTF-8: 1 ' in stderr
+        for lang, content in data.items():
+            expected = content.replace(b'\xff', b'\\xff').split(b'\n')[:-1]
+            output = (tmp_path / f'corpus.cleaned.{lang}').read_bytes()
+            assert output.splitlines() == (expected if keep else expected[1:])
+
+    def test_valid_lines_are_stripped_as_before(self, tmp_path):
+        '''Reading the first file as bytes does not change its output
+
+        1番目のファイルの行末・行頭の扱いが変わっていないこと。
+        '''
+        for lang in ['en', 'fr']:
+            (tmp_path / f'corpus.{lang}').write_text(
+                '\u3000a b \n', encoding='utf-8')
+        result = run_command('lpu.commands.clean_parallel', [
+            'corpus.en', 'corpus.fr', 'cleaned'], cwd=str(tmp_path))
+        assert b'invalid UTF-8' not in result.stderr
+        assert (tmp_path / 'corpus.cleaned.en').read_text(
+            encoding='utf-8') == 'a b\n'
 
     def test_get_diff_with_a_non_empty_suffix(self):
         '''getDiff removes both the common prefix and suffix
