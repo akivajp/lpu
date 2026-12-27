@@ -117,7 +117,9 @@ cdef class Vocab:
         cdef str word
         logger.info("loading files: %s %s" % (src_path,trg_path))
         self.src.append(NULL_SYMBOL)
-        src_file = progress.FileReader(src_path, 'loading')
+        # view() hides the progress in the quiet mode
+        # (view() は、quiet モードでは進捗を表示しない)
+        src_file = progress.view(src_path, 'loading')
         # Read as bytes like FileReader does. The text mode also breaks lines
         # at a bare CR, which shifted the pairs, and does not suit gzip files.
         # (FileReader と同じくバイトで読む。テキストモードは単独の CR でも
@@ -540,8 +542,19 @@ def train_model(parser, train_func):
     args = parser.parse_args()
     conf = Config(vars(args))
     #with logging.using_config(logger) as c:
-    loggers = [__name__, '__main__']
-    with logging.using_config(loggers, debug=args.debug, quiet=args.quiet):
+    # The training steps are logged by the modules of the models. The other
+    # loggers, such as that of lpu.common.files, are left alone, so that their
+    # warnings are shown even with --quiet, as in the other commands.
+    # (学習の経過は各モデルのモジュールが出力する。lpu.common.files などの
+    #  ロガーは変えず、ほかのコマンドと同じく --quiet でも警告を表示する)
+    loggers = [__name__, Model1Trainer.__module__, Model2Trainer.__module__, '__main__']
+    with logging.using_config(loggers) as c:
+        if args.debug:
+            c.set_debug(True)
+            c.set_quiet(False)
+        if args.quiet:
+            c.set_quiet(True)
+            c.set_debug(False)
         dprint(args)
         dprint(conf)
         if not train_func(conf):
