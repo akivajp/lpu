@@ -19,6 +19,8 @@ English version is available in [CHANGELOG.md](CHANGELOG.md).
 - `lpu-exec-parallel` は、入力パスの誤り・空の入力・中断の後に再実行すると永久に
   待ち続け、複数のワーカーで動かすと途中までの出力を結合していました。また、
   文字コードや改行コードによらず、入力をそのままコマンドに渡すようにしました。
+  強制終了したプロセスや、中断した 0.6.3 が残した作業ディレクトリでは、今も待ち
+  続けます。再実行の前に、そのディレクトリを削除してください。
 - `lpu-clean-parallel` で、`--ratio` が効かない、ディスクの空きが足りなくても
   終了コード 0 で終わって行の対応がずれる、絶対パスだと `-D` が無視される、gzip
   ファイルの行がすべて捨てられる、という不具合を直しました。`--ratio` に既定値は
@@ -163,8 +165,8 @@ English version is available in [CHANGELOG.md](CHANGELOG.md).
 
 - `mypy` が未注釈関数の本体も検査するようになり
   (`check_untyped_defs`, `disallow_untyped_defs`)、型付き関数からの
-  `Any` 返却 (`warn_return_any`) や厳格な等値性・指令の検査
-  (`strict_equality`, `warn_unused_ignores`) も有効になりました。
+  `Any` 返却 (`warn_return_any`) や型の合わない等値比較の検査
+  (`strict_equality`)、不要な `type: ignore` の検査 (`warn_unused_ignores`) も有効になりました。
   残っていた未注釈関数には注釈を追加し、`Any` を返していた経路は
   宣言型への `cast` で明示しました。
 - CI ランナーを `ubuntu-24.04` に明示ピン留めしました。`ubuntu-latest`
@@ -173,8 +175,8 @@ English version is available in [CHANGELOG.md](CHANGELOG.md).
 - ruff の flake8-comprehensions (`C4`) と ruff 固有ルール (`RUF`) を
   有効化し、指摘された 22 件を修正しました: 冗長な `list()` / `dict()`
   呼び出し、`math.ceil()` / `round()` (既に int を返す) の余分な
-  `int()` ラップ、`all()` へのリスト内包引数、リスト連結の展開化への
-  書き換え、未使用のアンパック変数、参照のみのクラス属性への
+  `int()` ラップ、`all()` へのリスト内包引数、リストの連結の `[*a, *b]`
+  への書き換え、未使用のアンパック変数、参照のみのクラス属性への
   `ClassVar` 注釈。挙動の変更はありません。
 
 ## 0.5.2 (2026-09-18)

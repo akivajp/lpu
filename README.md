@@ -7,7 +7,7 @@
 
 `LPU` is a collection of utility classes/functions for language processing.
 
-日本語版のドキュメントは [README.ja.md](README.ja.md) にあります。
+日本語版のドキュメントは [README.ja.md](https://github.com/akivajp/lpu/blob/master/README.ja.md) にあります。
 
 ## Requirements
 
@@ -288,7 +288,9 @@ $ lpu-clean-parallel [-h] [--min min_length] [--max max_length] \
 ```
 
 Filter a parallel corpus by length and length ratio, keeping the lines of
-every side aligned. The ratio is checked only when `--ratio` is given.
+every side aligned. By default, pairs with an empty side or with more than 80
+words on a side are dropped (change this with `--min` and `--max`). The ratio is
+checked only when `--ratio` is given.
 `--escape` takes effect together with `--normalize`.
 
 Lines with invalid UTF-8 are dropped from every side, with a warning. With
@@ -356,6 +358,10 @@ $ lpu-random-split [-h] --input filepath [filepath ...] \
 Split a parallel corpus at random into several parts, keeping the line
 correspondence between the sides. One of `--prefixes` or `--suffixes` is
 required.
+
+Each of `--split-sizes` is a number of lines, a fraction below 1 (such as
+`0.1`), or `*` for all the remaining lines. Write it as `'*'` to keep the shell
+from expanding it.
 
 ### lpu-wait-files
 
@@ -426,4 +432,4 @@ $ LPU_NO_EXTENSIONS=1 pip install .
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](https://github.com/akivajp/lpu/blob/master/LICENSE).

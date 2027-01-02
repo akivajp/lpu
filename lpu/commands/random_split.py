@@ -103,7 +103,7 @@ def random_split(conf: Config | dict[str, Any], **others: Any) -> bool:
             else:
                 outpath = f"{prefix}{tag}"
             outpaths.append(outpath)
-        logger.info(f"writing lines into splitted files: {outpaths}")
+        logger.info(f"writing lines into split files: {outpaths}")
         logger.info(f"split sizes: {split_sizes}")
         outfiles = [files.open(outpath,'wb') for outpath in outpaths]
         reader = progress.FileReader(infile, 'processing').read_byte_lines()
@@ -181,12 +181,12 @@ def main() -> None:
                     'keeping the line correspondence between the sides.'
     )
     parser.add_argument('--input', '-I', help='input files', type=str, required=True, nargs='+')
-    parser.add_argument('--prefixes', '-P', help='prefixes of splitted files (should be same number with INPUT)', type=str, default=[], nargs='+')
-    parser.add_argument('--suffixes', '-S', help='suffixes of splittted files (should be same number with INPUT)', type=str, default=[], nargs='+')
-    parser.add_argument('--tags', '-T', help='base names of splitted files', type=str, required=True, nargs='+')
-    parser.add_argument('--split-sizes', '-s', help='number of lines in splitted files (should be same number with TAGS)', type=str, required=True, nargs='+')
+    parser.add_argument('--prefixes', '-P', help='prefixes of split files (should be same number with INPUT)', type=str, default=[], nargs='+')
+    parser.add_argument('--suffixes', '-S', help='suffixes of split files (should be same number with INPUT)', type=str, default=[], nargs='+')
+    parser.add_argument('--tags', '-T', help='base names of split files', type=str, required=True, nargs='+')
+    parser.add_argument('--split-sizes', '-s', help='size of each part: a number of lines, a fraction below 1, or * for the rest (should be same number with TAGS)', type=str, required=True, nargs='+')
     parser.add_argument('--ignore-empty', '-E', help='preventing empty lines to output', action='store_true')
-    parser.add_argument('--quiet', '-q', help='not showing staging log', action='store_true')
+    parser.add_argument('--quiet', '-q', help='hide the progress log', action='store_true')
     parser.add_argument('--debug', '-D', help='verbose mode (including debug info)', action='store_true')
     parser.add_argument('--random-seed', '-R', help='random seed', default=-1, type=int)
     parser.add_argument('--ids', metavar='SUFFIX', help='write original line numbers for each tags', default=0, nargs='?', const='ids')
