@@ -2,6 +2,13 @@
 
 日本語版は [CHANGELOG.ja.md](CHANGELOG.ja.md) にあります。
 
+## 0.7.0 (2027-01-03)
+
+### Changed
+
+- **Python 3.11 or later is required.** Support for Python 3.10 ended in
+  October 2026. On Python 3.10, pip keeps installing 0.6.4.
+
 ## 0.6.4 (2026-12-27)
 
 ### Fixed

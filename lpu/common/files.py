@@ -30,9 +30,9 @@ DEFAULT_BUFFER_SIZE = 10 * (1024 ** 2) # 10MB
 _open = open
 
 # Python 2 compatibility shims were removed: the package requires Python
-# 3.10+ (requires-python), so the sys.version_info check below always takes
+# 3.11+ (requires-python), so the sys.version_info check below always takes
 # the Python 3 branch.
-# (Python 2 互換の代替定義は削除。requires-python により 3.10 以上が前提で、
+# (Python 2 互換の代替定義は削除。requires-python により 3.11 以上が前提で、
 #  下記のバージョン分岐は常に Python 3 側を通るため)
 bin_stdin  = sys.stdin.buffer
 bin_stdout = sys.stdout.buffer

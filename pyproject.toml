@@ -17,9 +17,9 @@ name = "lpu"
 dynamic = ["version"]
 description = "A Language Processing Utility"
 readme = "README.md"
-# Python 3.9 reached EOL in 2025-10, so 3.10 is the lower bound.
-# Python 3.9 は 2025-10 に EOL 済みのため 3.10 を下限とする
-requires-python = ">=3.10"
+# Python 3.10 reached EOL in 2026-10, so 3.11 is the lower bound.
+# Python 3.10 は 2026-10 に EOL 済みのため 3.11 を下限とする
+requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [
@@ -36,7 +36,6 @@ classifiers = [
     "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -120,7 +119,7 @@ select = [
     "E9",   # runtime / syntax errors
     "F",    # pyflakes: unused imports / variables, undefined names
     "RUF",  # ruff-specific: defects like mutable class defaults
-    "UP",   # pyupgrade: modernize for the supported Python (>= 3.10)
+    "UP",   # pyupgrade: modernize for the supported Python (>= 3.11)
 ]
 
 [tool.ruff.lint.per-file-ignores]
@@ -245,7 +244,7 @@ sort = "cover"
 # these patterns, and the extensions have not been validated without the GIL.
 # (テスト済みのインタプリタのみを対象にする。
 #  フリースレッド版はGIL無しでの検証が済んでいないため意図的に対象外)
-build = "cp310-* cp311-* cp312-* cp313-* cp314-* cp315-*"
+build = "cp311-* cp312-* cp313-* cp314-* cp315-*"
 build-frontend = "build"
 test-requires = "pytest"
 # The smt and trie extras bring numpy and pycedar, so the compiled modules

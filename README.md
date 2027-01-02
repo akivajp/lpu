@@ -11,7 +11,7 @@
 
 ## Requirements
 
-- Python 3.10 or later
+- Python 3.11 or later
 
 The core features depend only on the standard library. The features listed
 under [Optional features](#optional-features) additionally require the

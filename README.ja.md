@@ -12,7 +12,7 @@ English documentation is available in [README.md](README.md).
 
 ## 動作要件
 
-- Python 3.10 以降
+- Python 3.11 以降
 
 コア機能は標準ライブラリのみに依存します。
 [オプション機能](#オプション機能) に挙げた機能のみ `smt` / `trie`
