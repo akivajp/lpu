@@ -2,6 +2,17 @@
 
 日本語版は [CHANGELOG.ja.md](CHANGELOG.ja.md) にあります。
 
+## 0.7.1 (2027-01-03)
+
+0.7.0 was tagged but never published, because its 32-bit Windows wheels failed
+to build. This release contains all of its changes.
+
+### Fixed
+
+- The 32-bit Windows wheels are built again. numpy 2.6.0 has no wheels for that
+  platform, so install the extra there with
+  `pip install --prefer-binary "lpu[smt]"`.
+
 ## 0.7.0 (2027-01-03)
 
 ### Changed

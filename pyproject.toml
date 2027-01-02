@@ -55,9 +55,9 @@ dependencies = []
 
 [project.optional-dependencies]
 # numpy powers the EM loops of lpu.smt.align (ibm_models). numpy publishes
-# wheels for every supported platform, including Windows.
-# (lpu.smt.align の EM ループで numpy を使う。numpy は Windows を含む
-#  サポート対象の全プラットフォームで wheel が提供されている)
+# wheels for every supported platform; on 32-bit Windows, only up to 2.5.
+# (lpu.smt.align の EM ループで numpy を使う。numpy はサポート対象の
+#  全プラットフォームで wheel を提供している。32 ビット Windows は 2.5 まで)
 smt = [
     "numpy>=1.19",
 ]
@@ -257,6 +257,13 @@ test-requires = "pytest"
 #  "[smt trie]" として pip に渡され、構文エラーになるため不可)
 test-extras = ["smt", "trie"]
 test-command = "pytest {project}/tests"
+
+[tool.cibuildwheel.windows]
+# numpy stopped publishing 32-bit Windows wheels in 2.6.0, and pip would build
+# the newest sdist instead, which fails. Prefer the last version with a wheel.
+# (numpy は 2.6.0 から 32 ビット Windows 用の wheel を出していない。pip が最新版を
+#  ソースからビルドしようとして失敗するため、wheel のある版を優先させる)
+environment = { PIP_PREFER_BINARY = "1" }
 
 [tool.cibuildwheel.macos]
 # Cross-compile the Intel wheels from the Apple silicon runner.

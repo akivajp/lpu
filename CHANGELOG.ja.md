@@ -2,6 +2,16 @@
 
 English version is available in [CHANGELOG.md](CHANGELOG.md).
 
+## 0.7.1 (2027-01-03)
+
+0.7.0 はタグを付けましたが、32 ビット Windows 用の wheel のビルドに失敗したため公開していません。
+0.7.0 の変更は、すべてこの版に入っています。
+
+### 修正
+
+- 32 ビット Windows 用の wheel を再びビルドできるようにしました。numpy 2.6.0 にはこの環境用の
+  wheel が無いため、追加機能は `pip install --prefer-binary "lpu[smt]"` でインストールしてください。
+
 ## 0.7.0 (2027-01-03)
 
 ### 変更
