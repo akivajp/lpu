@@ -2,7 +2,7 @@
 
 English version is available in [CHANGELOG.md](CHANGELOG.md).
 
-## 未リリース
+## 0.7.2 (2027-01-03)
 
 ### 修正
 

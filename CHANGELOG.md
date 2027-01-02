@@ -2,7 +2,7 @@
 
 日本語版は [CHANGELOG.ja.md](CHANGELOG.ja.md) にあります。
 
-## Unreleased
+## 0.7.2 (2027-01-03)
 
 ### Fixed
 
