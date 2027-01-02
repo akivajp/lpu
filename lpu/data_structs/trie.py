@@ -50,11 +50,18 @@ class IDMap:
         elif n >= 0:
             return n
         else:
-            if len(self.unusedIDs) > 0:
-                n = self.unusedIDs.pop()
+            reuse = len(self.unusedIDs) > 0
+            if reuse:
+                n = self.unusedIDs[-1]
             else:
                 n = len(self.dict) + 1
             self.dict[key] = n
+            # Only after the key is accepted: an ID lost by a rejected key
+            # made the next one share the ID of another key.
+            # (キーを登録できてから取り除く。登録に失敗したキーのために ID が
+            #  失われると、次のキーが、使用中の ID を割り当てられてしまう)
+            if reuse:
+                self.unusedIDs.pop()
             return n
 
     def ids(self):

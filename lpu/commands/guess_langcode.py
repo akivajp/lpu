@@ -3,12 +3,18 @@
 import argparse
 import sys
 
+# Two-letter extensions of compressed files, which are not language codes
+# (圧縮ファイルの拡張子のうち 2 文字のもの。言語コードではない)
+COMPRESSION_EXTENSIONS = {'gz', 'lz', 'xz'}
+
 def guessLangCodeFromFileName(filepath: str) -> str:
     fields = filepath.split('.')
     fields.reverse()
     for field in fields:
-        if len(field) == 2:
-            return field.lower()
+        code = field.lower()
+        if len(code) == 2 and code.isascii() and code.isalpha() \
+                and code not in COMPRESSION_EXTENSIONS:
+            return code
     return "UNK"
 
 def printLangCodeList(filepaths: list[str]) -> None:

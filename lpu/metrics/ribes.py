@@ -47,6 +47,9 @@ def find_context(
     Returns:
         List of starting indices. 出現開始位置のリスト。
     '''
+    # A list never equals a tuple (リストとタプルは、中身が同じでも等しくない)
+    context = tuple(context)
+    target_words = tuple(target_words)
     indices = []
     for left in range(0, len(target_words)):
         right = left + len(context)
@@ -77,6 +80,10 @@ def calc_word_orders(
         List of reference ranks, in hypothesis order.
             仮説文の順に並んだ参照文側の順位のリスト。
     '''
+    # Converted here once, so that find_context() does not copy them each time
+    # (find_context() が毎回コピーしなくて済むよう、ここで一度だけ変換する)
+    hyp = tuple(hyp)
+    ref = tuple(ref)
     orders = []
     hyp_len = len(hyp)
     for i, word in enumerate(hyp):

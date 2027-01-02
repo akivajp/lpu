@@ -28,7 +28,8 @@ def calc_src_factor(table: Any, src: str, target_number: int | None = None) -> f
     total = 0
     feature = 'egfp'
     targets = set()
-    if target_number:
+    # The number of the first target is 0 (最初の目的言語の番号は 0)
+    if target_number is not None:
         feature = str(target_number) + feature
     for rec in table.find_src(src):
         target = get_target_field(rec,target_number)
@@ -40,7 +41,7 @@ def calc_src_factor(table: Any, src: str, target_number: int | None = None) -> f
 def calc_trg_factor(table: Any, trg: str, target_number: int | None = None) -> float:
     total = 0
     feature = 'fgep'
-    if target_number:
+    if target_number is not None:
         feature = str(target_number) + feature
     sources = set()
     #for i, rec in enumerate( table.find_trg(trg) ):

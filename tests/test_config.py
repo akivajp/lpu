@@ -4,7 +4,9 @@
 lpu.common.config のテスト。
 '''
 
+import copy
 import json
+import pickle
 
 import pytest
 
@@ -161,6 +163,34 @@ class TestRequire:
         conf = Config()
         with pytest.raises(KeyError):
             conf.require('missing')
+
+
+class TestCopying:
+    @pytest.mark.parametrize('clone', [
+        copy.deepcopy, lambda conf: pickle.loads(pickle.dumps(conf))])
+    def test_a_copy_has_the_same_values_and_is_independent(self, clone):
+        '''The lookups on a half-restored object recursed without limit
+
+        It failed, or even crashed the process, on Python 3.13.
+
+        復元途中のオブジェクトへの参照が際限なく再帰していた。
+        Python 3.13 では失敗するか、プロセスごと落ちていた。
+        '''
+        conf = Config({'a': 1, 'nested': {'x': 10}})
+        conf['b'] = 2
+        copied = clone(conf)
+        assert copied.to_dict(upstream=True) == conf.to_dict(upstream=True)
+        assert copied.data.nested.x == 10
+        copied['a'] = 5
+        copied['nested.x'] = 50
+        assert conf['a'] == 1
+        assert conf['nested.x'] == 10
+
+    def test_an_object_without_values_has_no_attributes(self):
+        # What copy and pickle do before restoring the values
+        # (copy と pickle は、値を復元する前にこの状態で属性を調べる)
+        data = ConfigData.__new__(ConfigData)
+        assert not hasattr(data, '__setstate__')
 
 
 class TestConfigDataEdges:

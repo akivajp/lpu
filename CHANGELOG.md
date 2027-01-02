@@ -2,6 +2,42 @@
 
 日本語版は [CHANGELOG.ja.md](CHANGELOG.ja.md) にあります。
 
+## Unreleased
+
+### Fixed
+
+- `lpu-exec-parallel` exited with 0 without writing the output when the
+  previous run had finished in the same working directory: after the output was
+  removed, for another `--output` with the same `--tmpdir`, and for every second
+  run that writes to stdout. It writes the output from the previous results now.
+  If the input or the command is different, it stops with an error instead,
+  since the results are not those of this run.
+- `lpu-exec-parallel` warns that it did not compare the input when it reuses the
+  results of a previous run for an input from a pipe.
+- `lpu-random-split` exited with 0 and left only one of the parts when several
+  of them had the same output path, such as with the same prefix for every input
+  or a repeated tag. It stops with an error before writing anything now, and
+  also when a file of `--ids` is the same as an input.
+- `lpu-word-align-train` emptied the existing output files and ended in an
+  unrelated `TypeError` when a long sentence took more memory than available. It
+  keeps the files, and tells the length of the sentence and the memory needed.
+- `lpu-smt-normalize` divided the features of the first `|COL|` target, `0egfp`
+  and `0fgep`, by the totals of `egfp` and `fgep`.
+- `lpu-guess-langcode` took `gz`, `xz` and numbers for a language code, as in
+  `corpus.en.gz` and `train.en.01`.
+- `copy.deepcopy()` and `pickle` failed for `Config` on Python 3.13, and could
+  crash the process.
+- `IDMap`, `TwoWayIDMap` and `Dict` of `lpu.data_structs.trie` could give two
+  keys the same ID, after a key was removed and another one was rejected (with
+  NUL or a lone surrogate). In `Dict`, the value of one key replaced that of the
+  other.
+- `parseSExpression()`, `TreeNode.fromS()` and `calcTreeEditDistance()` read
+  another tree without an error when there was no space between parentheses, as
+  in `(S (NP a)(VP b))`, when the tree was indented with line breaks or tabs, or
+  when it began with a space. `calcTreeEditDistance()` failed for an empty
+  string.
+- `eval_ribes()` gave a lower score when only one of the sentences was a tuple.
+
 ## 0.7.1 (2027-01-03)
 
 0.7.0 was tagged but never published, because its 32-bit Windows wheels failed

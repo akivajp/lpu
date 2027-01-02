@@ -157,6 +157,11 @@ class TestGuessLangcode:
                              ['corpus.en.txt', 'corpus.fr.txt'])
         assert result.stdout.decode().strip() == 'en fr'
 
+    def test_skips_compression_extensions_and_numbers(self):
+        result = run_command('lpu.commands.guess_langcode', [
+            'corpus.en.gz', 'a.fr.xz', 'train.JA.01', 'b.de.7z', 'corpus.gz'])
+        assert result.stdout.decode().split() == ['en', 'fr', 'ja', 'de', 'UNK']
+
     def test_reports_unknown_without_a_language_field(self):
         result = run_command('lpu.commands.guess_langcode', ['corpus.txt'])
         assert result.stdout.decode().strip() == 'UNK'
@@ -591,12 +596,10 @@ class TestRandomSplit:
         空の suffixes ではタグ名のみで出力ファイルが作られること。
         '''
         src = tmp_path / 'corpus.en'
-        trg = tmp_path / 'corpus.fr'
         src.write_text('en0\nen1\n', encoding='utf-8')
-        trg.write_text('fr0\nfr1\n', encoding='utf-8')
         result = run_command('lpu.commands.random_split', [
-            '--input', str(src), str(trg),
-            '--suffixes', '', '',
+            '--input', str(src),
+            '--suffixes', '',
             '--tags', 'a', 'b',
             '--split-sizes', '1', '1',
             '--random-seed', '5', '--quiet',
@@ -1299,6 +1302,82 @@ class TestExecParallelRecovery:
         assert result.returncode == 0, result.stderr.decode('utf-8', 'replace')
         assert (tmp_path / 'output.txt').read_bytes() == b'one\ntwo\n'
 
+    def _run_to(self, tmp_path, *args, **kwargs):
+        return run_command('lpu.commands.exec_parallel', [
+            '--interval', '0.01', '--threads', '2', *args],
+            cwd=str(tmp_path), **kwargs)
+
+    def test_writes_a_missing_output_again(self, tmp_path):
+        '''It used to exit with 0 without writing anything
+
+        以前は、何も書かずに終了コード 0 で終わっていた。
+        '''
+        (tmp_path / 'input.txt').write_bytes(b'a\nb\nc\n')
+        output = tmp_path / 'output.txt'
+        assert self._run(tmp_path, self.CAT).returncode == 0
+        output.unlink()
+        result = self._run(tmp_path, self.CAT)
+        assert result.returncode == 0, result.stderr.decode('utf-8', 'replace')
+        assert output.read_bytes() == b'a\nb\nc\n'
+
+    def test_writes_another_output_with_the_same_tmpdir(self, tmp_path):
+        (tmp_path / 'input.txt').write_bytes(b'a\nb\nc\n')
+        # An old file must not be taken for the output of this run
+        # (古いファイルを、今回の出力とみなさないこと)
+        (tmp_path / 'q.txt').write_bytes(b'old\n')
+        for name in ['p.txt', 'q.txt']:
+            result = self._run_to(tmp_path, '-I', 'input.txt', '-O', name,
+                                  '-t', 'work', self.CAT)
+            assert result.returncode == 0
+            assert (tmp_path / name).read_bytes() == b'a\nb\nc\n'
+
+    @pytest.mark.skipif(not os.path.exists('/dev/stdin'),
+                        reason='requires /dev/stdin')
+    @pytest.mark.parametrize('retry', [[], ['--retry-failed']])
+    def test_writes_to_stdout_every_time(self, tmp_path, retry):
+        for _ in range(3):
+            result = self._run_to(tmp_path, *retry, self.CAT,
+                                  input_bytes=b'a\nb\nc\n')
+            assert result.returncode == 0
+            assert result.stdout == b'a\nb\nc\n'
+            assert b'not compared' not in result.stderr
+
+    @pytest.mark.skipif(not os.path.exists('/dev/stdin'),
+                        reason='requires /dev/stdin')
+    def test_does_not_write_the_results_of_something_else(self, tmp_path):
+        first = self._run_to(tmp_path, self.CAT, input_bytes=b'a\nb\nc\n')
+        assert first.stdout == b'a\nb\nc\n'
+        for command, data, reason in [
+                (self.CAT, b'x\ny\nz\n', b'the input is different'),
+                (self.CAT, b'', b'the input is different'),
+                (self.CAT + ' ', b'a\nb\nc\n', b'the command was: ')]:
+            result = self._run_to(tmp_path, command, input_bytes=data)
+            assert result.returncode == 1
+            assert result.stdout == b''
+            assert reason in result.stderr
+            assert b'remove the working directory' in result.stderr
+
+    def test_reports_the_failure_when_writing_again(self, tmp_path):
+        self._fail_once(tmp_path)
+        (tmp_path / 'output.txt').unlink()
+        result = self._run(tmp_path, '--chunks', '3', self.FLAKY)
+        assert result.returncode == 1
+        assert (tmp_path / 'output.txt').read_bytes().split() == [
+            b'a', b'b', b'c']
+
+    @pytest.mark.skipif(not os.path.exists('/dev/stdin'),
+                        reason='requires /dev/stdin')
+    def test_warns_about_a_piped_input_that_is_not_compared(self, tmp_path):
+        args = ['-O', 'output.txt', self.CAT]
+        first = self._run_to(tmp_path, *args, input_bytes=b'a\n')
+        assert b'not compared' not in first.stderr
+        result = self._run_to(tmp_path, *args, input_bytes=b'b\n')
+        assert b'not compared' in result.stderr
+        # The existing output is left as it is, as before
+        # (既にある出力は、従来どおりそのまま残す)
+        assert result.returncode == 0
+        assert (tmp_path / 'output.txt').read_bytes() == b'a\n'
+
     def test_uses_the_actual_number_of_chunks(self, tmp_path):
         (tmp_path / 'input.txt').write_bytes(b'a\nb\n')
         for _ in range(2):
@@ -1530,6 +1609,37 @@ class TestRandomSplitInput:
         assert source.read_bytes() == b'a\nb\n'
 
 
+class TestRandomSplitOutputs:
+    @pytest.mark.parametrize('args', [
+        ['--prefixes', 'out.', 'out.', '--tags', 'a', 'b'],
+        ['--prefixes', 'out.', './out.', '--tags', 'a', 'b'],
+        ['--suffixes', 'en', 'ja', '--tags', 'a', 'a'],
+        ['--suffixes', 'en', 'ids', '--tags', 'a', 'b', '--ids'],
+    ])
+    def test_refuses_to_save_two_parts_into_the_same_path(self, tmp_path, args):
+        '''Only the last one was left, with the exit status 0
+
+        最後に書いたものだけが残り、終了コードは 0 だった。
+        '''
+        for name in ['in.en', 'in.ja']:
+            (tmp_path / name).write_bytes(b'1\n2\n3\n')
+        result = run_command('lpu.commands.random_split', [
+            '--input', 'in.en', 'in.ja', '--split-sizes', '1', '*', '--quiet',
+            *args], cwd=str(tmp_path))
+        assert result.returncode == 1
+        assert b'into the same path' in result.stderr
+        assert sorted(os.listdir(tmp_path)) == ['in.en', 'in.ja']
+
+    def test_refuses_to_overwrite_the_input_with_the_ids(self, tmp_path):
+        source = tmp_path / 'a.ids'
+        source.write_bytes(b'1\n2\n')
+        result = run_command('lpu.commands.random_split', [
+            '--input', 'a.ids', '--suffixes', 'en', '--tags', 'a',
+            '--split-sizes', '*', '--ids'], cwd=str(tmp_path))
+        assert result.returncode != 0
+        assert source.read_bytes() == b'1\n2\n'
+
+
 @requires_smt
 class TestWordAlignTrain:
     def _train(self, tmp_path, src, trg, *args):
@@ -1569,6 +1679,23 @@ class TestWordAlignTrain:
         (tmp_path / 'trans').write_bytes(b'old')
         assert self._train(tmp_path, 'missing', 't').returncode != 0
         assert (tmp_path / 'trans').read_bytes() == b'old'
+
+    def test_a_too_long_sentence_is_explained(self, tmp_path):
+        # 3000 words would take hundreds of TiB, more than any machine has
+        # (3000 語では数百 TiB になり、どの環境でも確保できない)
+        for name in ['s', 't']:
+            (tmp_path / name).write_bytes(b'a b\n' + b'a ' * 2999 + b'b\n')
+        for name in ['trans', 'align']:
+            (tmp_path / name).write_bytes(b'old')
+        result = self._train(tmp_path, 's', 't')
+        assert result.returncode == 1
+        assert b'3000 source and 3000 target words' in result.stderr
+        assert b'lpu-clean-parallel --max' in result.stderr
+        # Another error used to follow, after emptying the file
+        # (以前は、ファイルを空にしてから別のエラーで終わっていた)
+        assert b'NoneType' not in result.stderr
+        for name in ['trans', 'align']:
+            assert (tmp_path / name).read_bytes() == b'old'
 
 
 @requires_smt

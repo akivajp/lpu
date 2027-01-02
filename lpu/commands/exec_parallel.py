@@ -223,6 +223,7 @@ def prepareRetry(conf: Config) -> bool:
                 f"(--splitsize {saved['splitSize']} gives the same split)")
         if not hasSameInput(conf, numChunks):
             return refuse("the input is different from that of the previous run")
+        conf.data.inputCompared = True
     except (OSError, ValueError, KeyError) as e:
         return refuse(f"the previous run or the input cannot be read ({e!r})")
 
@@ -257,16 +258,90 @@ def prepareRetry(conf: Config) -> bool:
                 remove(f'{tmpdir}/report.{phase}.{state}')
     return True
 
+def findOtherCommand(conf: Config, numChunks: int) -> str | None:
+    '''return the command of a finished chunk if it is not the current one
+
+    完了した分割のうち、現在と違うコマンドで処理したものがあれば、その
+    コマンドを返す。
+    '''
+    tmpdir = conf.data.tmpdir
+    digits = len(str(numChunks))
+    for number in range(1, numChunks+1):
+        phase = f'cmd.{int2str(number, digits)}'
+        if not os.path.exists(f'{tmpdir}/report.{phase}.done'):
+            continue
+        try:
+            with open(f'{tmpdir}/report.{phase}.command', encoding='utf-8') as fobj:
+                command = json.load(fobj)
+        except (OSError, ValueError):
+            # Made by an earlier version (以前の版で作られたもの)
+            continue
+        if command != conf.data.command:
+            return str(command)
+    return None
+
+def lacksOutput(conf: Config) -> bool:
+    '''check if the previous run has finished without writing this output
+
+    False while the work is still in progress: the worker in charge of the
+    concatenation writes the output then.
+
+    前回の実行が最後まで終わっていて、今回の出力先にはまだ書かれて
+    いないかを調べる。処理の途中であれば、結合を担当するワーカーが
+    出力を書くので False を返す。
+    '''
+    tmpdir, outPath = conf.data.tmpdir, conf.data.outPath
+    for phase in ['split', 'concat']:
+        if not os.path.exists(f'{tmpdir}/report.{phase}.done'):
+            return False
+    # /dev/stdout is also a regular file when it is redirected into a file
+    # (/dev/stdout も、ファイルにリダイレクトされていると通常のファイルになる)
+    if outPath.startswith('/dev/') or not os.path.isfile(outPath):
+        return True
+    with open(f'{tmpdir}/config.json', encoding='utf-8') as fobj:
+        return bool(json.load(fobj).get('outPath', outPath) != outPath)
+
+def canJoinAgain(conf: Config) -> bool:
+    '''check if the previous results are those of the same input and command
+
+    Otherwise the results of something else would be written as if they were
+    those of this run.
+
+    前回の結果が、同じ入力とコマンドによるものかを調べる。違うまま結合
+    すると、別の結果を今回の結果として書き出してしまう。
+    '''
+    reason = ''
+    try:
+        with open(f'{conf.data.tmpdir}/config.json', encoding='utf-8') as fobj:
+            numChunks = json.load(fobj)['numChunks']
+        command = findOtherCommand(conf, numChunks)
+        if command is not None:
+            reason = f"the command was: {command}"
+        elif not conf.get('inputCompared', False) and not hasSameInput(conf, numChunks):
+            # --retry-failed has already read the input, perhaps from a pipe
+            # (--retry-failed は入力を読み終えている。パイプなら二度は読めない)
+            reason = "the input is different from that of the previous run"
+    except (OSError, ValueError, KeyError) as e:
+        reason = f"the previous run or the input cannot be read ({e!r})"
+    if reason:
+        logger.error(
+            f"Cannot write the output from the results of the previous run: {reason}. "
+            f"To start over, remove the working directory: {conf.data.tmpdir}")
+        return False
+    conf.data.inputCompared = True
+    return True
+
 def warnIfChanged(conf: Config) -> None:
     '''warn when the results to be reused may be those of something else
 
     Only cheap checks are made here, since this also runs for every worker
     that joins a run in progress. They are skipped for an input that is not a
-    regular file, which can be read only once.
+    regular file, which can be read only once; the warning says so.
 
     再利用する結果が、別の入力やコマンドのものかもしれないときに警告する。
     実行中の処理に加わるワーカーでも毎回動くので、軽い確認だけを行う。
-    通常のファイルでない入力は、一度しか読めないため調べない。
+    通常のファイルでない入力は、一度しか読めないため調べず、そのことを
+    警告で伝える。
     '''
     tmpdir = conf.data.tmpdir
     prefix = getSplitPrefix(conf)
@@ -281,20 +356,13 @@ def warnIfChanged(conf: Config) -> None:
                 changes.append('the input is different')
             elif os.path.getmtime(conf.data.inPath) > os.path.getmtime(f'{tmpdir}/config.json'):
                 changes.append('the input was modified later')
+        elif not conf.get('inputCompared', False):
+            changes.append('the input is not a regular file and was not compared')
     except OSError as e:
         logger.debug(f"The input could not be compared: {e!r}")
-    for name in names:
-        if not os.path.exists(f'{tmpdir}/report.cmd.{name}.done'):
-            continue
-        try:
-            with open(f'{tmpdir}/report.cmd.{name}.command', encoding='utf-8') as fobj:
-                command = json.load(fobj)
-        except (OSError, ValueError):
-            # Made by an earlier version (以前の版で作られたもの)
-            continue
-        if command != conf.data.command:
-            changes.append(f'the command was: {command}')
-            break
+    command = findOtherCommand(conf, numChunks)
+    if command is not None:
+        changes.append(f'the command was: {command}')
     if changes:
         logger.warning(
             "The results of the previous run are used, although "
@@ -609,9 +677,15 @@ def execParallel(conf: Config | dict[str, Any] | None = None,
         return False
     files.safeMakeDirs(conf.data.tmpdir)
     logger.info(f"Worker ID (Host+Proc): \"{workerID}\"")
+    joinAgain = lacksOutput(conf)
+    if joinAgain and not canJoinAgain(conf):
+        return False
     splitFile(conf)
     runWorkers(conf)
-    concatFiles(conf)
+    if joinAgain:
+        concatChunks(conf)
+    else:
+        concatFiles(conf)
     failures = countFailures(conf)
     if failures:
         logger.error(

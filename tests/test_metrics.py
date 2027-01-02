@@ -213,6 +213,14 @@ class TestFindContext:
     def test_returns_empty_when_absent(self):
         assert ribes.find_context(['z'], 'a b c'.split()) == []
 
+    def test_lists_and_tuples_can_be_mixed(self):
+        assert ribes.find_context(('a', 'b'), ['a', 'b', 'c']) == [0]
+        words = 'the cat sat on the mat'.split()
+        for ref, hyp in [(tuple(words), words), (words, tuple(words))]:
+            assert ribes.eval_ribes(ref, hyp) == 1.0
+            assert ribes.calc_kendalls_tau(hyp, ref) == 1.0
+            assert ribes.calc_word_orders(hyp, ref) == [0, 1, 2, 3, 4, 5]
+
 
 class TestRanking:
     def test_precision_at_k_counts_ranks_within_the_cut_off(self):

@@ -386,15 +386,16 @@ def train_ibm_models(conf, **others):
         Model2Trainer.train(trainer, conf.data.iteration_limit)
     except KeyboardInterrupt as k:
         logger.warning('interuppted by keyboard')
-        if trainer.sent_pairs is None:
+        if trainer.count_cooc_src2trg is None:
             return False
         logger.info("forcing to dump alignments and scores")
     except Exception as e:
-        if trainer.sent_pairs is None:
-            # The corpus was not loaded, so there is nothing to save. Opening
-            # the outputs would only empty the existing files.
-            # (コーパスを読めておらず、保存するものが無い。出力を開くと
-            #  既存のファイルを空にするだけになる)
+        if trainer.count_cooc_src2trg is None:
+            # Nothing has been learned yet, because the corpus could not be
+            # read or the memory was not enough. Opening the outputs would
+            # only empty the existing files.
+            # (コーパスを読めないか、メモリーが足りず、まだ何も学習して
+            #  いない。出力を開くと、既存のファイルを空にするだけになる)
             raise
         logger.exception(e)
         # Save what has been learned so far, but report the failure

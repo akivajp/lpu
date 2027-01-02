@@ -80,6 +80,14 @@ class ConfigData:
             raise AttributeError(f"'{name}' object has no attribute '{key}'")
 
     def __getattr__(self, key: str) -> Any:
+        if '_ConfigData__main' not in self.__dict__:
+            # copy and pickle look for special methods before restoring
+            # __dict__. Looking further would call this method endlessly,
+            # which broke copy.deepcopy() and pickle on Python 3.13.
+            # (copy と pickle は、__dict__ を復元する前に特殊メソッドを探す。
+            #  先に進むとこのメソッドが際限なく呼ばれ、Python 3.13 では
+            #  copy.deepcopy() と pickle が失敗していた)
+            raise AttributeError(key)
         try:
             return self.__getitem__(key)
         except Exception:

@@ -132,30 +132,33 @@ Tree = TreeNode
 #                minFound = min(minFound, found)
 #        return minFound
 
+# Only these separate the elements: a word can be another space character,
+# such as U+3000.
+# (要素の区切りはこれらだけ。U+3000 のような空白は、語として現れうる)
+SEPARATORS = ' \t\r\n'
+
+def skipSeparators(expr: str, i: int) -> int:
+    while i < len(expr) and expr[i] in SEPARATORS:
+        i += 1
+    return i
+
 def parseSExpression(expr: str, i: int = 0) -> tuple[str | list, int]:
-    # `cont` holds a str while scanning a token and a list inside parens;
-    # the two shapes are mutually exclusive per path, so it is typed as Any.
-    # cont はトークン走査中は str、'(' 内では list になり、経路ごとに
-    # 排他であるため Any として型付けする。
-    cont: Any = ''
-    while i < len(expr):
-        if expr[i] == '(':
-            cont = []
-            while i < len(expr):
-                if expr[i] == ')':
-                    return cont, i + 1
-                item, i = parseSExpression(expr, i + 1)
-                if item:
-                    cont.append(item)
-            return cont, i
-        elif expr[i] == ')':
-            return cont, i
-        elif expr[i] == ' ':
-            return cont, i
-        else:
-            cont += expr[i]
-            i += 1
-    return cont, i
+    i = skipSeparators(expr, i)
+    if i < len(expr) and expr[i] == '(':
+        items: list[Any] = []
+        i = skipSeparators(expr, i + 1)
+        while i < len(expr):
+            if expr[i] == ')':
+                return items, i + 1
+            item, i = parseSExpression(expr, i)
+            if item:
+                items.append(item)
+            i = skipSeparators(expr, i)
+        return items, i
+    start = i
+    while i < len(expr) and expr[i] not in '()' + SEPARATORS:
+        i += 1
+    return expr[start:i], i
 
 #def indexTree(list tree):
 def indexTree(tree: str | list) -> tuple[list, list[int]]:
@@ -237,10 +240,10 @@ def calcEditDistance(seq1: Sequence[str], seq2: Sequence[str]) -> int:
 
 def calcTreeEditDistance(tree1: str | list, tree2: str | list) -> int:
     memo: dict[tuple[int, int, int, int], int] = {}
-    if isinstance(tree1, str) and tree1.strip()[0] == '(':
+    if isinstance(tree1, str) and tree1.strip().startswith('('):
         # S-expression
         tree1 = parseSExpression(tree1)[0]
-    if isinstance(tree2, str) and tree2.strip()[0] == '(':
+    if isinstance(tree2, str) and tree2.strip().startswith('('):
         # S-expression
         tree2 = parseSExpression(tree2)[0]
     indexToLabel1, indexToLeftRange1 = indexTree(tree1)

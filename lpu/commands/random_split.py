@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import random
 import sys
 from typing import Any
@@ -53,6 +54,22 @@ def random_split(conf: Config | dict[str, Any], **others: Any) -> bool:
         if suffix[0:1] == '.':
             suffixes[i] = suffix[1:]
 
+    # Every output path, including those of --ids
+    # (--ids のファイルも含めた、すべての出力先)
+    outpaths = []
+    for prefix, suffix in zip(prefixes, suffixes, strict=True):
+        for tag in tags:
+            outpaths.append(f"{prefix}{tag}.{suffix}" if suffix else f"{prefix}{tag}")
+    if conf.data.ids:
+        # The IDs are written with the last prefix (最後の接頭辞を付けて書き出す)
+        outpaths += [f"{prefixes[-1]}{tag}.{conf.data.ids}" for tag in tags]
+    realpaths = [os.path.normcase(os.path.realpath(path)) for path in outpaths]
+    if len(set(realpaths)) != len(realpaths):
+        # Only the last one written would be left
+        # (最後に書き出したものしか残らない)
+        logger.error(f"several parts would be saved into the same path: {outpaths}")
+        return False
+
     for path in inpaths:
         files.testFile(path)
     logger.info('building sequence')
@@ -89,10 +106,8 @@ def random_split(conf: Config | dict[str, Any], **others: Any) -> bool:
         split_indices.append( set(indices[start:start+size]) )
         start += size
     split_sizes = list( map(len, split_indices) )
-    for prefix, suffix in zip(prefixes, suffixes, strict=True):
-        for tag in tags:
-            outpath = f"{prefix}{tag}.{suffix}" if suffix else f"{prefix}{tag}"
-            files.check_not_input(outpath, inpaths)
+    for outpath in outpaths:
+        files.check_not_input(outpath, inpaths)
     # check_config() が3要素の長さ一致を保証する
     for inpath, prefix, suffix in zip(inpaths, prefixes, suffixes, strict=True):
         infile = files.open(inpath, 'rb')

@@ -308,6 +308,30 @@ class TestNormalize:
         assert abs(float(records[0][2]['0fgep'])) < 1e-4
         assert abs(float(records[1][2]['fgep'])) < 1e-4
 
+    def test_the_first_target_uses_its_own_features(self, tmp_path):
+        '''0egfp was divided by the total of egfp, and 0fgep by that of fgep
+
+        0egfp が egfp の合計で、0fgep が fgep の合計で割られていた。
+        '''
+        import math
+        table = tmp_path / 'table.txt'
+        table.write_text(''.join(
+            f'"a" ||| "{first} |COL| {second}" ||| egfp={whole} fgep={whole} '
+            '0egfp=-1 0fgep=-1 1egfp=-1 1fgep=-1 ||| 10 10 10 ||| 0-0\n'
+            for first, second, whole in [('c', 'x', -2), ('d', 'y', -3)]
+        ), encoding='utf-8')
+        savefile = tmp_path / 'normalized.txt'
+        _run('lpu.smt.trans_models.normalize',
+             [str(table), str(savefile)], tmp_path)
+        lines = savefile.read_text(encoding='utf-8').splitlines()
+        assert len(lines) == 2
+        for line in lines:
+            features = _parse_features(line.split(' ||| ')[2])
+            for number in '01':
+                assert abs(float(features[number + 'egfp'])
+                           - math.log(0.5)) < 1e-4
+                assert abs(float(features[number + 'fgep'])) < 1e-4
+
     def test_reports_a_failed_record_and_reraises(self, tmp_path):
         '''a record missing fgep is logged and the failure is re-raised
 

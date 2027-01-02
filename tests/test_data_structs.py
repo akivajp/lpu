@@ -80,6 +80,30 @@ class TestParseSExpression:
         parsed, _ = trees.parseSExpression('(S a b)')
         assert parsed == ['S', 'a', 'b']
 
+    @pytest.mark.parametrize('expr', [
+        '(S (NP a)(VP b))',
+        '(S(NP a)(VP b))',
+        '(S\n  (NP a)\n  (VP b))\n',
+        '(S\r\n\t(NP a)\r\n\t(VP b)\r\n)',
+        ' (S (NP a) (VP b))',
+        '( S  ( NP a )  ( VP b ) )',
+    ])
+    def test_spaces_do_not_change_the_tree(self, expr):
+        plain = '(S (NP a) (VP b))'
+        assert trees.parseSExpression(expr)[0] == ['S', ['NP', 'a'], ['VP', 'b']]
+        assert trees.calcTreeEditDistance(expr, plain) == 0
+        assert str(trees.TreeNode.fromS(expr)) == '(S (NP (a)) (VP (b)))'
+
+    def test_other_spaces_belong_to_the_word(self):
+        # U+3000 can be a token of a Japanese corpus
+        # (全角空白は、日本語のコーパスでは語として現れる)
+        assert trees.parseSExpression('(S \u3000 a)')[0] == ['S', '\u3000', 'a']
+
+    def test_returns_the_position_after_the_element(self):
+        assert trees.parseSExpression('(a (b)) c') == (['a', ['b']], 7)
+        assert trees.parseSExpression('a b') == ('a', 1)
+        assert trees.parseSExpression('(a (b') == (['a', ['b']], 5)
+
 
 class TestTreeUtilities:
     def test_count_elements(self):
@@ -118,6 +142,11 @@ class TestEditDistance:
     def test_tree_edit_distance_counts_a_single_label_change(self):
         assert trees.calcTreeEditDistance(
             '(S (NP a) (VP b))', '(S (NP a) (VP c))') == 1
+
+    def test_tree_edit_distance_from_an_empty_string(self):
+        assert trees.calcTreeEditDistance('', '') == 0
+        assert trees.calcTreeEditDistance('', '(S (NP a))') == 3
+        assert trees.calcTreeEditDistance('(S (NP a))', ' ') == 3
 
 
 @requires_trie
@@ -221,6 +250,40 @@ class TestDict:
         mapping['foo'] = {'a': 1}
         assert mapping.get('foo') == {'a': 1}
         assert mapping.get('missing', 'default') == 'default'
+
+
+@requires_trie
+class TestRejectedKeys:
+    # Keys which the trie refuses: NUL, and a lone surrogate
+    # (トライが受け付けないキー。NUL と、単独のサロゲート)
+    BAD_KEYS = ('a\0b', '\ud800')
+
+    @pytest.mark.parametrize('name', ['IDMap', 'TwoWayIDMap'])
+    def test_ids_stay_unique(self, name):
+        from lpu.data_structs import trie
+        idmap = getattr(trie, name)()
+        for key in 'abc':
+            idmap.append(key)
+        idmap.remove('a')
+        for key in self.BAD_KEYS:
+            with pytest.raises(ValueError):
+                idmap.append(key)
+        for key in 'def':
+            idmap.append(key)
+        assert sorted(idmap.keys()) == ['b', 'c', 'd', 'e', 'f']
+        assert sorted(idmap.append(key) for key in 'bcdef') == [1, 2, 3, 4, 5]
+
+    def test_values_of_other_keys_are_kept(self):
+        from lpu.data_structs.trie import Dict
+        mapping = Dict()
+        mapping['a'] = 'A'
+        mapping['c'] = 'C'
+        del mapping['a']
+        for key in self.BAD_KEYS:
+            with pytest.raises(ValueError):
+                mapping[key] = 1
+        mapping['b'] = 'B'
+        assert dict(mapping.items()) == {'b': 'B', 'c': 'C'}
 
 
 @requires_trie

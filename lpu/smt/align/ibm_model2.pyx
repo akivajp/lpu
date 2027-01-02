@@ -4,6 +4,9 @@
 # C++ set-up
 from libcpp cimport bool
 
+# Standard libraries
+import math
+
 # 3-rd party library
 import numpy as np
 cimport numpy as np
@@ -48,8 +51,26 @@ cdef class Model2Trainer:
         cdef int max_len_src = self.model.vocab.max_len_src
         cdef int max_len_trg = self.model.vocab.max_len_trg
         logger.info("initializing index alignment probabilities as uniform distribution")
+        # Python integers, since the product does not fit in a C int
+        # (積は C の int に収まらないため、Python の整数で計算する)
+        shape = (max_len_src-1, max_len_trg, max_len_trg, max_len_src)
+        required = np.dtype(np.float64).itemsize * math.prod(shape)
+        # Shown in advance, since the process may be killed while filling it.
+        # The training also holds the counts, which are as large, and some
+        # temporary arrays.
+        # (値を埋める間に強制終了されることもあるため、先に表示する。学習では、
+        #  同じ大きさの頻度の行列や、一時的な配列も使う)
+        logger.info("memory for the word alignment distribution: {:,.1f} [GiB], and the training takes 2 to 4 times as much".format(required / 1024**3))
         #uniform_dist = np.zeros([max_len_src-1, max_len_trg, max_len_src, max_len_trg], np.float64)
-        uniform_dist = np.zeros([max_len_src-1, max_len_trg, max_len_trg, max_len_src], np.float64)
+        try:
+            uniform_dist = np.zeros(shape, np.float64)
+        except (MemoryError, ValueError) as e:
+            # ValueError: too large for the address space, on 32-bit platforms
+            # (ValueError は、32 ビット環境のアドレス空間に収まらないとき)
+            raise MemoryError(
+                "the longest sentences have {} source and {} target words, which takes {:,.1f} GiB for the alignment probabilities; "
+                "remove the long sentences, e.g. with lpu-clean-parallel --max".format(
+                    max_len_src-1, max_len_trg, required / 1024**3)) from e
         indices = list( np.ndindex(max_len_src-1, max_len_trg) )
         for index_src, index_trg in progress.view(indices, header='initializing'):
             len_src = index_src + 2

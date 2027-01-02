@@ -323,6 +323,10 @@ The working directory (`./tmp-<output file name>` by default) is kept, and
 running again with the same one skips the parts already processed. Remove it
 to start over, or when a run was killed and the next one keeps waiting for it.
 
+When the previous run has finished but the output file is missing, or the output
+is another file or stdout, the output is written from the previous results. The
+input and the command must be the same as before then, or it stops with an error.
+
 The parts where the command failed are skipped as well, unless
 `--retry-failed` is given. It runs the command again on them and writes the
 whole output again. The input, the split and the command must be the same as
@@ -396,6 +400,11 @@ pair. With `align_path`, `lpu-word-align-score` gives nearly the same scores as
 writes only the entries above `--threshold` and within `--nbest`; the
 probability left over is shared equally among the others. Without `align_path`,
 every alignment position is equally likely, and the scores are higher.
+
+The memory for the training grows with the 4th power of the length of the
+longest sentences: about 1 GB for 80 words on both sides, and 16 times as much
+for 160 words. A single long sentence is enough for that, so drop such
+sentences first with `lpu-clean-parallel --max`.
 
 ### Phrase / rule table commands
 
